@@ -1,0 +1,1 @@
+{% extends "accounts/base.html" %}{% block account %}<h2>{{ title }}</h2>{% if intro %}<p class="muted" style="max-width:520px">{{ intro }}</p>{% endif %}<form method="post" style="max-width:520px">{% csrf_token %}{% include "includes/form.html" %}<button class="btn">Save</button></form>{% endblock %}

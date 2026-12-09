@@ -1,0 +1,41 @@
+{% load dash %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>{% if kind == "label" %}Shipping labels{% else %}Invoices{% endif %} | {{ BRAND.name }}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;background:#eee}
+.tools{position:sticky;top:0;display:flex;gap:10px;align-items:center;justify-content:center;padding:12px;background:#111;color:#fff}
+.tools button{font:inherit;padding:8px 18px;border:0;border-radius:6px;background:#c9a96e;color:#111;font-weight:600;cursor:pointer}
+.sheet{width:210mm;min-height:297mm;margin:12px auto;padding:16mm;background:#fff;page-break-after:always}
+.sheet:last-child{page-break-after:auto}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:2px solid #111;padding-bottom:12px}
+.brand{font-size:22px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.brand img{max-height:48px}
+h1{font-size:18px;margin:0 0 4px}.muted{color:#555}.r{text-align:right}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:18px 0}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#555;margin:0 0 4px}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}th{font-size:11px;text-transform:uppercase;color:#555}
+tfoot td{border:0}.total td{font-weight:700;font-size:15px;border-top:2px solid #111}
+.foot{margin-top:28px;color:#555;font-size:12px}
+.labels{width:210mm;margin:12px auto;display:grid;grid-template-columns:1fr 1fr;gap:6mm;background:#fff;padding:8mm}
+.label{border:1.5px dashed #111;padding:5mm;min-height:95mm;display:flex;flex-direction:column;gap:6px;break-inside:avoid}
+.label .to{font-size:15px;font-weight:700}.label .addr{font-size:13px}.label .cod{margin-top:auto;font-size:18px;font-weight:800;border:2px solid #111;padding:4px 8px;text-align:center}
+.label .meta{display:flex;justify-content:space-between;font-size:11px;color:#333}
+svg.barcode{width:100%;height:auto;max-height:22mm}
+@media print{body{background:#fff}.tools{display:none}.sheet{margin:0;width:auto;min-height:0;padding:0}.labels{margin:0;padding:0;width:auto}@page{size:A4;margin:12mm}}
+</style></head>
+<body>
+<div class="tools"><span>{{ orders|length }} order{{ orders|length|pluralize }}</span><button type="button" data-print>Print</button></div>
+{% if kind == "label" %}<div class="labels">{% for o in orders %}<div class="label">
+<div class="meta"><b>{{ BRAND.name }}</b><span>{{ o.created_at|date:"j M Y" }}</span></div>
+<div class="muted">Deliver to</div><div class="to">{{ o.full_name }} · {{ o.phone }}</div><div class="addr">{{ o.address }}, {{ o.area }}, {{ o.district }}{% if o.postcode %} {{ o.postcode }}{% endif %}</div>{% if o.note %}<div class="muted">Note: {{ o.note }}</div>{% endif %}
+{{ o.barcode }}<div class="meta"><span>{{ o.number }}</span><span>{% with n=o.items.all|length %}{{ n }} item line{{ n|pluralize }}{% endwith %}</span>{% if o.shipment %}<span>{{ o.shipment.get_courier_display }} {{ o.shipment.tracking_code|default:o.shipment.consignment_id }}</span>{% endif %}</div>
+<div class="cod">{% if o.cod %}Collect {{ o.cod|bdt }}{% else %}Paid: collect nothing{% endif %}</div>
+<div class="meta"><span>From: {{ BRAND.name }}{% if CONTACT.phone %} · {{ CONTACT.phone }}{% endif %}</span></div></div>{% endfor %}</div>
+{% else %}{% for o in orders %}<div class="sheet">
+<div class="top"><div class="brand">{% if BRAND.logo_url %}<img src="{{ BRAND.logo_url }}" alt="{{ BRAND.name }}">{% else %}{{ BRAND.name }}{% endif %}<div class="muted" style="font-size:12px;font-weight:400;letter-spacing:0;text-transform:none">{% if CONTACT.address %}{{ CONTACT.address }}<br>{% endif %}{{ CONTACT.phone }}{% if CONTACT.email %} · {{ CONTACT.email }}{% endif %}</div></div>
+<div class="r"><h1>Invoice</h1><div>{{ o.number }}</div><div class="muted">{{ o.created_at|date:"j M Y" }}</div>{{ o.barcode }}</div></div>
+<div class="cols"><div><h2>Bill and deliver to</h2><b>{{ o.full_name }}</b><br>{{ o.phone }}{% if o.email %}<br>{{ o.email }}{% endif %}<br>{{ o.address }}, {{ o.area }}, {{ o.district }}{% if o.postcode %} {{ o.postcode }}{% endif %}</div>
+<div><h2>Payment</h2>{{ o.get_payment_method_display }} · {{ o.get_payment_status_display }}{% if o.shipment %}<h2 style="margin-top:10px">Delivery</h2>{{ o.shipment.get_courier_display }} {{ o.shipment.tracking_code|default:o.shipment.consignment_id }}{% endif %}</div></div>
+<table><thead><tr><th>Item</th><th>SKU</th><th class="r">Price</th><th class="r">Qty</th><th class="r">Total</th></tr></thead><tbody>{% for i in o.items.all %}<tr><td>{{ i.name }}{% if i.options %}<br><span class="muted">{{ i.options }}</span>{% endif %}</td><td>{{ i.sku }}</td><td class="r">{{ i.unit_price|bdt }}</td><td class="r">{{ i.quantity }}</td><td class="r">{{ i.line_total|bdt }}</td></tr>{% endfor %}</tbody>
+<tfoot><tr><td colspan="4" class="r">Subtotal</td><td class="r">{{ o.subtotal|bdt }}</td></tr>{% if o.discount %}<tr><td colspan="4" class="r">Discount</td><td class="r">−{{ o.discount|bdt }}</td></tr>{% endif %}<tr><td colspan="4" class="r">Delivery</td><td class="r">{{ o.delivery_charge|bdt }}</td></tr><tr class="total"><td colspan="4" class="r">Total</td><td class="r">{{ o.total|bdt }}</td></tr>{% if o.cod %}<tr><td colspan="4" class="r">To pay on delivery</td><td class="r">{{ o.cod|bdt }}</td></tr>{% endif %}</tfoot></table>
+<p class="foot">Thank you for shopping with {{ BRAND.name }}. Returns are accepted within {{ RETURN_DAYS }} days in original condition.</p></div>{% endfor %}{% endif %}
+<script src="{% static 'js/print.js' %}"></script>
+</body></html>

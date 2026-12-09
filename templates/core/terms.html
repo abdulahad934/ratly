@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Terms and conditions | {{ BRAND.name }}{% endblock %}
+{% block content %}
+<div class="page narrow prose"><h1 class="page-title">Terms and conditions</h1>
+<p>These terms apply when you shop with {{ BRAND.name }}. Please read them with our <a class="link" href="{% url 'core:delivery' %}">delivery</a>, <a class="link" href="{% url 'core:returns' %}">returns</a> and <a class="link" href="{% url 'core:privacy' %}">privacy</a> pages.</p>
+<h2>Orders</h2><p>An order is accepted when we confirm it. We may cancel an order if an item is out of stock or a price was shown in error; any payment you made is then refunded in full.</p>
+<h2>Prices</h2><p>Prices are in Bangladeshi taka and include VAT where it applies. Delivery charges are shown before you place your order.</p>
+<h2>Colours and sizes</h2><p>We show colours as accurately as screens allow. Please check the size guide before ordering.</p>
+<h2>Contact</h2><p>Questions? Write to <a class="link" href="mailto:{{ CONTACT.email }}">{{ CONTACT.email }}</a>.</p>
+<p class="muted">This is a starting text. Ask a lawyer to review it for your business before launch.</p></div>
+{% endblock %}

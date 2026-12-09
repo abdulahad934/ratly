@@ -1,0 +1,31 @@
+[Unit]
+Description=Shop website (Gunicorn)
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
+
+[Service]
+Type=notify
+User=shop
+Group=shop
+WorkingDirectory=/srv/shop/app
+# Settings and secrets are read by Django from /srv/shop/app/.env (a link to /etc/shop/shop.env).
+ExecStart=/srv/shop/venv/bin/gunicorn --config /srv/shop/app/deploy/gunicorn.conf.py config.wsgi:application
+ExecReload=/bin/kill -s HUP $MAINPID
+RuntimeDirectory=shop
+RuntimeDirectoryMode=0750
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=35
+# Hardening: the website can write only to its data folder.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/shop
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

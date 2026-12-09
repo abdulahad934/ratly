@@ -1,0 +1,7 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block actions %}{% if can_delete %}<a class="btn btn--small btn--danger-outline" href="{% url 'dashboard:crud_delete' section object.pk %}">{% icon "trash-2" 16 %}Delete</a>{% endif %}{% endblock %}
+{% block content %}<section class="card card--form">{% if facts %}<dl class="facts facts--row">{% for k, v in facts %}<div><dt>{{ k }}</dt><dd>{% cell v %}</dd></div>{% endfor %}</dl>{% endif %}
+<form method="post" enctype="multipart/form-data" class="form form--grid" novalidate>{% csrf_token %}
+{% if form.non_field_errors %}<div class="alert alert--error full" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+{% for f in form.hidden_fields %}{{ f }}{% endfor %}{% for f in form.visible_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+<div class="buttons full"><button class="btn">Save</button><a class="btn btn--outline" href="{% url 'dashboard:crud' section %}">Cancel</a></div></form></section>{% endblock %}

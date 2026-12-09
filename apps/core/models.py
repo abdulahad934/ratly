@@ -1,0 +1,180 @@
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
+from django.db import models
+
+from .fields import SafeImageField
+
+
+def validate_link(value):
+    internal = value.startswith("/") and not value.startswith("//")
+    if not internal and not value.startswith("https://"):
+        raise ValidationError("Use a page on this site such as /shop/women/ or a full https:// link.")
+
+
+class Banner(models.Model):
+    class Placement(models.TextChoices):
+        HERO = "hero", "Homepage hero slide"
+        EDITORIAL = "editorial", "Homepage editorial panel (tall photo, shown in pairs)"
+        PROMO = "promo", "Homepage seasonal banner"
+
+    class Tone(models.TextChoices):
+        DARK = "dark", "Dark text (for light photos)"
+        LIGHT = "light", "Light text (for dark photos)"
+
+    placement = models.CharField(max_length=10, choices=Placement, default=Placement.HERO)
+    eyebrow = models.CharField("small text above title", max_length=60, blank=True)
+    title = models.CharField(max_length=80)
+    subtitle = models.CharField(max_length=200, blank=True)
+    button_text = models.CharField(max_length=30, default="Shop now")
+    link = models.CharField(max_length=200, default="/new-arrivals/", validators=[validate_link])
+    image = SafeImageField(upload_to="banners", help_text="Wide photo (2200 x 1100). Editorial panels: tall photo (1200 x 1500).")
+    text_tone = models.CharField(max_length=5, choices=Tone, default=Tone.DARK)
+    is_active = models.BooleanField("visible", default=True)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["placement", "order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class GalleryImage(models.Model):
+    """Homepage Instagram-style gallery."""
+    image = SafeImageField(upload_to="gallery")
+    alt_text = models.CharField("description", max_length=120)
+    link = models.CharField(max_length=200, blank=True, validators=[validate_link])
+    is_active = models.BooleanField("visible", default=True)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.alt_text
+
+
+class NewsletterSubscriber(models.Model):
+    email = models.EmailField(unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.email
+
+
+class ContactMessage(models.Model):
+    name = models.CharField(max_length=100)
+    email = models.EmailField()
+    phone = models.CharField(max_length=20, blank=True)
+    subject = models.CharField(max_length=150)
+    message = models.TextField(max_length=3000)
+    is_handled = models.BooleanField("handled", default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["is_handled", "-created_at"]
+
+    def __str__(self):
+        return f"{self.subject} ({self.name})"
+
+
+hex_color = RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a colour code like #123C31.")
+
+
+def validate_https(value):
+    if value and not value.startswith("https://"):
+        raise ValidationError("Use a full link starting with https://")
+
+
+class SiteSettings(models.Model):
+    """The store's editable identity and rules. One row; read it through apps.core.site.site()."""
+    # Brand
+    brand_name = models.CharField(max_length=60)
+    slogan = models.CharField(max_length=120, blank=True)
+    description = models.CharField("shop description", max_length=300, blank=True,
+                                   help_text="Shown by search engines and when links are shared.")
+    logo = SafeImageField(upload_to="brand", blank=True, help_text="PNG, JPG or WebP. Leave empty to show the name as text.")
+    favicon = SafeImageField("browser tab icon", upload_to="brand", blank=True, help_text="A square image, at least 64 x 64.")
+    order_prefix = models.CharField(max_length=5, validators=[RegexValidator(r"^[A-Z]{1,5}$", "Use 1 to 5 capital letters.")],
+                                    help_text="Start of new order numbers, e.g. FS.")
+    # Colours
+    color_brand = models.CharField("main colour", max_length=7, validators=[hex_color])
+    color_ink = models.CharField("heading colour", max_length=7, validators=[hex_color])
+    color_ivory = models.CharField("page background", max_length=7, validators=[hex_color])
+    color_beige = models.CharField("soft background", max_length=7, validators=[hex_color])
+    color_sand = models.CharField("border colour", max_length=7, validators=[hex_color])
+    color_gold = models.CharField("accent colour", max_length=7, validators=[hex_color])
+    color_gold_dark = models.CharField("accent text colour", max_length=7, validators=[hex_color])
+    color_text = models.CharField("text colour", max_length=7, validators=[hex_color])
+    color_muted = models.CharField("quiet text colour", max_length=7, validators=[hex_color])
+    # Text on the storefront
+    announcements = models.TextField("announcement bar", blank=True, help_text="One message per line.")
+    footer_text = models.CharField(max_length=250, blank=True, help_text="Short line under the logo in the footer.")
+    # Contact and social
+    contact_phone = models.CharField("phone", max_length=40, blank=True)
+    contact_email = models.EmailField("email", blank=True)
+    contact_address = models.CharField("address", max_length=200, blank=True)
+    contact_hours = models.CharField("opening hours", max_length=100, blank=True)
+    facebook = models.CharField(max_length=200, blank=True, validators=[validate_https])
+    instagram = models.CharField(max_length=200, blank=True, validators=[validate_https])
+    youtube = models.CharField(max_length=200, blank=True, validators=[validate_https])
+    tiktok = models.CharField(max_length=200, blank=True, validators=[validate_https])
+    whatsapp = models.CharField(max_length=200, blank=True, validators=[validate_https],
+                                help_text="e.g. https://wa.me/8801XXXXXXXXX")
+    # Search engines
+    seo_title = models.CharField("homepage title", max_length=70, blank=True)
+    seo_description = models.CharField("homepage description", max_length=160, blank=True)
+    share_image = SafeImageField(upload_to="brand", blank=True, help_text="Picture shown when the shop is shared (1200 x 630).")
+    # Delivery and returns
+    delivery_inside_dhaka = models.PositiveIntegerField("delivery inside Dhaka (BDT)")
+    delivery_outside_dhaka = models.PositiveIntegerField("delivery outside Dhaka (BDT)")
+    free_delivery_over = models.PositiveIntegerField("free delivery from (BDT)", help_text="0 means never free.")
+    inside_dhaka_days = models.CharField(max_length=40)
+    outside_dhaka_days = models.CharField(max_length=40)
+    return_days = models.PositiveSmallIntegerField(default=7)
+    unpaid_order_minutes = models.PositiveSmallIntegerField(
+        default=60, help_text="Unpaid bKash/Nagad orders are cancelled after this time.")
+    # Customers
+    vip_spend = models.PositiveIntegerField("VIP from lifetime spend (BDT)", default=20000)
+    # Tracking (scripts load only when filled in)
+    facebook_pixel_id = models.CharField(max_length=20, blank=True, validators=[
+        RegexValidator(r"^\d{10,20}$", "The Pixel ID is a long number.")])
+    google_analytics_id = models.CharField(max_length=20, blank=True, validators=[
+        RegexValidator(r"^G-[A-Z0-9]{4,15}$", "Use the measurement ID, e.g. G-ABC123XYZ.")])
+    # Text messages to customers (needs an SMS account in .env)
+    sms_order_placed = models.BooleanField("SMS when an order is placed", default=False)
+    sms_order_shipped = models.BooleanField("SMS when an order is shipped", default=False)
+    sms_order_delivered = models.BooleanField("SMS when an order is delivered", default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "store settings"
+
+    def __str__(self):
+        return "Store settings"
+
+
+class Page(models.Model):
+    """Editable policy pages. Plain text: blank lines make paragraphs, '## ' starts a heading, '- ' a list item."""
+    class Slug(models.TextChoices):
+        ABOUT = "about", "About us"
+        PRIVACY = "privacy", "Privacy policy"
+        RETURNS = "returns", "Returns and refunds"
+        DELIVERY = "delivery", "Delivery information"
+        TERMS = "terms", "Terms and conditions"
+
+    slug = models.CharField("page", max_length=20, choices=Slug, unique=True)
+    title = models.CharField(max_length=100)
+    body = models.TextField(max_length=30000)
+    is_published = models.BooleanField("published", default=True,
+                                       help_text="Unpublished pages show the built-in text instead.")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["slug"]
+
+    def __str__(self):
+        return self.title

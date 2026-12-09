@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Daily backup (run by shop-backup.timer at 03:30):
+#  - the database: the worker already saves one a day; this makes one only if the newest is older than 26 hours;
+#  - uploaded photos (media): a compressed copy.
+# Kept in /var/lib/shop/backups: newest 14 database copies, newest 7 photo copies.
+# These stay ON this server: also download copies regularly, and turn on Hostinger's VPS backups (DEPLOY.md).
+set -euo pipefail
+DIR=/var/lib/shop/backups
+STAMP="$(date +%Y%m%d-%H%M%S)"
+newest_db="$(ls -1t "$DIR"/db-* 2>/dev/null | head -n1 || true)"
+if [ -z "$newest_db" ] || [ -n "$(find "$newest_db" -mmin +1560)" ]; then
+    /usr/local/bin/shop-manage backup_db
+fi
+runuser -u shop -- tar -czf "$DIR/media-$STAMP.tar.gz" -C /var/lib/shop media
+ls -1t "$DIR"/media-*.tar.gz | tail -n +8 | xargs -r rm --
+echo "Backups in $DIR:"; ls -lh "$DIR" | tail -n +2

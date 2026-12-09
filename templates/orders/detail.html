@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Order {{ order.number }} | {{ BRAND.name }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page wrap">
+  <h1 class="page-title">{% if order.status == "pending" or order.status == "confirmed" %}Thank you, {{ order.full_name }}{% else %}Your order{% endif %}</h1>{% if TRACKING.pixel or TRACKING.ga %}{% if order.status == "pending" or order.status == "confirmed" %}<span hidden data-purchase data-order="{{ order.number }}" data-value="{{ order.total|stringformat:'.2f' }}"></span>{% endif %}{% endif %}
+  <p>Order <b>{{ order.number }}</b>, placed {{ order.created_at|date:"j F Y, g:i A" }}. Keep this number to track your order.</p>
+  {% include "orders/_progress.html" %}
+  <div class="two">
+    <div>
+      {% if order.status == "awaiting_payment" %}<div class="notice"><p>Your items are reserved. Complete the payment with {{ order.get_payment_method_display }} to confirm your order.</p><form class="actions" method="post" action="{% url 'payments:pay' order.token %}">{% csrf_token %}<button class="btn">Pay {{ order.total|bdt }}</button></form></div>{% endif %}
+      {% for item in order.items.all %}<div class="line line--small"><span>{% with i=item.product.primary_image %}{% if i %}<img src="{{ i.image|thumb:200 }}" alt="">{% endif %}{% endwith %}</span><div><h3>{{ item.name }}</h3><p class="muted">{% if item.options %}{{ item.options }}, {% endif %}quantity {{ item.quantity }}</p></div><span class="price">{{ item.line_total|bdt }}</span></div>{% endfor %}
+      <h2 style="font-size:26px;margin:38px 0 10px">Updates</h2><ul class="events">{% for e in events %}<li><span>{{ e.text }}</span><span class="muted">{{ e.created_at|date:"j M, g:i A" }}</span></li>{% endfor %}</ul>
+    </div>
+    <aside class="summary"><h2>Details</h2>
+      <p>{{ order.full_name }}<br>{{ order.address }}<br>{{ order.area }}, {{ order.district }} {{ order.postcode }}<br>{{ order.phone }}</p><br>
+      <dl class="sums"><div><dt>Payment</dt><dd>{{ order.get_payment_method_display }} ({{ order.get_payment_status_display|lower }})</dd></div><div><dt>Subtotal</dt><dd>{{ order.subtotal|bdt }}</dd></div>{% if order.discount %}<div><dt>Discount {{ order.coupon_code }}</dt><dd>-{{ order.discount|bdt }}</dd></div>{% endif %}<div><dt>Delivery</dt><dd>{% if order.delivery_charge %}{{ order.delivery_charge|bdt }}{% else %}Free{% endif %}</dd></div><div class="total"><dt>Total</dt><dd>{{ order.total|bdt }}</dd></div></dl>
+      {% if order.customer_can_cancel %}<form class="actions" method="post" action="{% url 'orders:cancel' order.token %}" data-confirm="Cancel this order?">{% csrf_token %}<button class="btn btn--danger btn--full">Cancel order</button></form>{% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}

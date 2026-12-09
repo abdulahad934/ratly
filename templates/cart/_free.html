@@ -1,0 +1,1 @@
+{% if DELIVERY.free_over %}<p>{% if prices.free_delivery_gap %}Add {{ prices.free_delivery_gap|bdt }} more for free delivery.{% else %}You have free delivery.{% endif %}</p><div class="meter"><i style="width:{% if prices.free_delivery_gap %}{% widthratio prices.goods DELIVERY.free_over 100 %}{% else %}100{% endif %}%"></i></div>{% endif %}

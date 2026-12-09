@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}Wishlist | {{ BRAND.name }}{% endblock %}
+{% block content %}<div class="page wrap"><h1 class="page-title">Wishlist</h1>
+{% if products %}<div class="grid" data-wishlist-page>{% for product in products %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+{% else %}<div class="empty"><h2>Nothing saved yet</h2><p>Select the heart on any product to keep it here.</p><a class="btn" href="{% url 'catalog:new' %}">Browse new arrivals</a></div>{% endif %}</div>{% endblock %}

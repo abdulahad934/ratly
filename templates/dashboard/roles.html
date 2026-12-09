@@ -1,0 +1,10 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block content %}
+<div class="settings__layout"><nav class="settings__nav" aria-label="Roles">{% for g in groups %}<a href="?role={{ g.pk }}"{% if g == current %} aria-current="page"{% endif %}>{{ g.name }}</a>{% endfor %}</nav>
+{% if current %}<section class="card"><div class="card__head"><div><h2>{{ current.name }}</h2><p class="hint">{{ descriptions|get_item:current.name|default:"Custom role." }} · {{ members }} staff member{{ members|pluralize }}</p></div></div>
+{% if current.name == "Super Admin" %}<p class="alert alert--info">Super Admins can do everything, including managing staff, sign-in activity and backups. Their access cannot be narrowed.</p>{% else %}
+<form method="post" class="perm-form">{% csrf_token %}<input type="hidden" name="group" value="{{ current.pk }}">
+<p class="hint">Staff management, sign-in activity and backups are always kept for Super Admins. Every change is written to the audit log.</p>
+{% for area, perms in areas.items %}<fieldset class="perm-group"><legend>{{ area }}</legend><div class="perm-grid">{% for p, has in perms %}<label class="check"><input type="checkbox" name="perms" value="{{ p.pk }}"{% if has %} checked{% endif %}> <span>{{ p.name|capfirst }}</span></label>{% endfor %}</div></fieldset>{% endfor %}
+<div class="savebar savebar--sticky"><button class="btn">Save {{ current.name }}</button></div></form>{% endif %}</section>{% else %}<p class="empty">No roles yet.</p>{% endif %}</div>
+{% endblock %}

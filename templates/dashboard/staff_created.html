@@ -1,0 +1,6 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block content %}<section class="card card--form"><h2>{{ member.email }} can now sign in</h2>
+<p>Give them this one-time password <b>in person or by phone</b>. Do not send it by email or chat. It is shown only once.</p>
+<p class="secret"><code>{{ password }}</code></p>
+<ol class="numbered"><li>They sign in at <code>{{ request.scheme }}://{{ request.get_host }}{% url 'accounts:login' %}</code>.</li><li>They change the password straight away under their account menu → Change password.</li><li>Ask them to turn on two-step sign-in.</li></ol>
+<div class="buttons"><a class="btn" href="{% url 'dashboard:staff' %}">Done</a></div></section>{% endblock %}

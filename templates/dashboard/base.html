@@ -1,0 +1,46 @@
+{% load dash %}<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0,"selfRequestsOnly":true}'>
+<title>{{ page_title|default:"Dashboard" }} | {{ BRAND.name }} admin</title>
+{% if BRAND.favicon_url %}<link rel="icon" href="{{ BRAND.favicon_url }}">{% else %}<link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">{% endif %}
+<script src="{% static 'js/dash-theme.js' %}"></script>
+<link rel="preload" href="{% static 'fonts/instrument.woff2' %}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{% static 'css/base.css' %}"><link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+<script src="{% static 'vendor/htmx.min.js' %}" defer></script><script src="{% static 'js/dashboard.js' %}" defer></script>
+</head>
+<body class="dash-body" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+{% if PREVIEW_MODE %}<div class="preview-bar" role="note">Preview website: orders, payments, couriers and text messages are switched off. Uploaded photos are lost when the preview restarts.</div>{% endif %}
+<a class="skip" href="#content">Skip to content</a>
+<div class="shell">
+<aside class="side" id="side" aria-label="Dashboard menu">
+  <div class="side__top"><a class="side__brand" href="{% url 'dashboard:overview' %}">{% if BRAND.logo_url %}<img src="{{ BRAND.logo_url }}" alt="{{ BRAND.name }}">{% else %}<span class="mark">{{ BRAND.name|slice:":1" }}</span><span class="word">{{ BRAND.name }}</span>{% endif %}</a>
+  <button class="side__toggle" type="button" data-collapse aria-label="Collapse menu" title="Collapse menu ([)">{% icon "panel-left" 18 %}</button></div>
+  <nav class="side__nav">{% for g in nav %}{% if g.title %}<p class="side__group">{{ g.title }}</p>{% endif %}<ul>{% for i in g.items %}<li><a href="{{ i.url }}"{% if i.active %} aria-current="page"{% endif %} title="{{ i.label }}">{% icon i.icon 18 %}<span>{{ i.label }}</span></a></li>{% endfor %}</ul>{% endfor %}</nav>
+  <div class="side__foot"><a href="{% url 'core:home' %}" target="_blank" rel="noopener" title="View shop">{% icon "store" 18 %}<span>View shop</span></a>{% if user.is_superuser %}<a href="{% url 'admin:index' %}" title="Technical admin">{% icon "database" 18 %}<span>Technical admin</span></a>{% endif %}</div>
+</aside>
+<div class="frame">
+<header class="bar">
+  <button class="bar__menu" type="button" data-open-side aria-label="Open menu">{% icon "menu" 22 %}</button>
+  <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="{% url 'dashboard:overview' %}">Dashboard</a></li>{% for label, url in crumbs %}<li>{% if url %}<a href="{{ url }}">{{ label }}</a>{% else %}<span aria-current="page">{{ label }}</span>{% endif %}</li>{% endfor %}</ol></nav>
+  <button class="bar__search" type="button" data-open-search>{% icon "search" 17 %}<span>Search orders, products, customers</span><kbd>Ctrl K</kbd></button>
+  <div class="bar__tools">
+    {% if quick %}<details class="menu" data-menu><summary class="btn btn--small" aria-label="Create">{% icon "plus" 16 %}<span class="hide-s">New</span></summary><div class="menu__panel" role="menu">{% for q in quick %}<a role="menuitem" href="{{ q.url }}"{% if q.key %} data-key="{{ q.key }}"{% endif %}>{{ q.label }}{% if q.key %}<kbd>{{ q.key }}</kbd>{% endif %}</a>{% endfor %}</div></details>{% endif %}
+    <details class="menu" data-menu><summary class="icon-btn" aria-label="Notifications">{% icon "bell" 19 %}<span class="dot" id="bell-count" hidden></span></summary><div class="menu__panel menu__panel--wide" id="bell" hx-get="{% url 'dashboard:notifications' %}" hx-trigger="load delay:300ms, every 90s" hx-swap="innerHTML"><div class="skeleton skeleton--lines"></div></div></details>
+    <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch light or dark mode" title="Light or dark mode">{% icon "moon" 19 %}</button>
+    <details class="menu" data-menu><summary class="avatar" aria-label="Your account">{% if user.profile.avatar %}<img src="{{ user.profile.avatar.url }}" alt="">{% else %}{{ user.get_full_name|default:user.email|slice:":1"|upper }}{% endif %}</summary><div class="menu__panel" role="menu"><p class="menu__who"><b>{{ user.get_full_name|default:user.email }}</b><span>{% if user.is_superuser %}Super Admin{% else %}{{ user.groups.all|join:", "|default:"Staff" }}{% endif %}</span></p><a role="menuitem" href="{% url 'dashboard:security' %}">{% icon "lock" 16 %}Sign-in security</a><a role="menuitem" href="{% url 'accounts:password' %}">{% icon "key-round" 16 %}Change password</a><a role="menuitem" href="{% url 'dashboard:downloads' %}">{% icon "download" 16 %}Downloads</a><button role="menuitem" type="button" data-show-keys>{% icon "keyboard" 16 %}Keyboard shortcuts</button><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button role="menuitem">{% icon "log-out" 16 %}Sign out</button></form></div></details>
+  </div>
+</header>
+<main class="main" id="content" tabindex="-1">
+  {% block header %}<div class="head"><div><h1>{{ page_title }}</h1>{% block subtitle %}{% endblock %}</div><div class="head__actions">{% block actions %}{% endblock %}</div></div>{% endblock %}
+  {% block content %}{% endblock %}
+</main>
+</div></div>
+<div class="toasts" role="status" aria-live="polite">{% for m in messages %}<div class="toast toast--{{ m.tags|default:'info' }}"><span>{{ m }}</span><button type="button" data-dismiss aria-label="Dismiss">{% icon "x" 16 %}</button></div>{% endfor %}</div>
+<dialog class="palette" id="search" aria-label="Search"><form class="palette__box" method="get" action="{% url 'dashboard:search' %}"><span aria-hidden="true">{% icon "search" 20 %}</span><input type="search" name="q" placeholder="Order number, mobile, product, SKU or customer" autocomplete="off" hx-get="{% url 'dashboard:search' %}" hx-trigger="input changed delay:250ms, search" hx-target="#search-results" hx-sync="this:replace" aria-controls="search-results"><kbd>Esc</kbd></form><div id="search-results" class="palette__results"><p class="muted">Type at least two letters.</p></div></dialog>
+<dialog class="confirm" id="confirm"><form method="dialog"><h2 data-confirm-title>Are you sure?</h2><p data-confirm-text></p><div class="buttons"><button class="btn btn--outline" value="cancel">Cancel</button><button class="btn btn--danger" value="ok" data-confirm-ok>Yes, continue</button></div></form></dialog>
+<dialog class="confirm" id="keys"><form method="dialog"><h2>Keyboard shortcuts</h2><dl class="keys"><div><dt><kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd></dt><dd>Search</dd></div><div><dt><kbd>g</kbd> <kbd>d</kbd></dt><dd>Dashboard</dd></div><div><dt><kbd>g</kbd> <kbd>o</kbd></dt><dd>Orders</dd></div><div><dt><kbd>g</kbd> <kbd>p</kbd></dt><dd>Products</dd></div><div><dt><kbd>g</kbd> <kbd>s</kbd></dt><dd>Stock</dd></div><div><dt><kbd>g</kbd> <kbd>c</kbd></dt><dd>Customers</dd></div><div><dt><kbd>g</kbd> <kbd>r</kbd></dt><dd>Reports</dd></div><div><dt><kbd>n</kbd> <kbd>p</kbd></dt><dd>New product</dd></div><div><dt><kbd>[</kbd></dt><dd>Collapse or expand the menu</dd></div><div><dt><kbd>?</kbd></dt><dd>This list</dd></div></dl><div class="buttons"><button class="btn">Close</button></div></form></dialog>
+<p id="viz-hint" hidden>Move the pointer over the chart, or focus it and use the arrow keys, to read each day.</p>
+</body>
+</html>

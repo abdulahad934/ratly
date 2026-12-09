@@ -1,0 +1,6 @@
+[Unit]
+Description=Shop backup (uploaded photos, and the database if today's copy is missing)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/shop-backup

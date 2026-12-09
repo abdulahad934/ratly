@@ -1,0 +1,2 @@
+{% load dash %}<p class="menu__title">Needs attention</p>{% for n in items %}<a class="note" href="{{ n.url }}">{% icon n.icon 17 %}<span><b>{{ n.count }}</b> {{ n.text }}</span></a>{% empty %}<p class="note note--empty">{% icon "circle-check" 17 %}All caught up.</p>{% endfor %}
+<span id="bell-count" class="dot" hx-swap-oob="true"{% if not total %} hidden{% endif %}>{% if total %}{% if total > 99 %}99+{% else %}{{ total }}{% endif %}{% endif %}</span>

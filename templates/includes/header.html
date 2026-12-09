@@ -1,0 +1,39 @@
+<div class="topbar"><div class="wrap">
+  <span class="methods-text">COD | bKash | Nagad</span>
+  <p class="news-line" data-news>{% for text in ANNOUNCEMENTS %}<span{% if forloop.first %} class="is-active"{% endif %}>{{ text }}</span>{% endfor %}</p>
+  <nav aria-label="Help"><a href="{% url 'orders:track' %}">Track order</a><a href="{% url 'core:contact' %}">Help</a>{% if user.is_staff %}<a href="{% url 'dashboard:overview' %}">Dashboard</a>{% endif %}</nav>
+</div></div>
+<header class="header">
+  <div class="wrap header__main">
+    <button class="menu-button" data-open="#menu" aria-label="Open menu">{% icon "menu" 24 %}</button>
+    <a class="logo" href="{% url 'core:home' %}">{% include "includes/logo.html" %}</a>
+    <div class="finder" data-finder="{% url 'catalog:suggest' %}">
+      <form action="{% url 'catalog:search' %}" role="search">
+        <select name="cat" aria-label="Search in"><option value="">All</option>{% for c in nav_categories %}<option value="{{ c.slug }}"{% if request.GET.cat == c.slug %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>
+        <input type="search" name="q" value="{{ search_term }}" placeholder="Search saree, polo, boots" aria-label="Search products" required maxlength="80" autocomplete="off">
+        <button aria-label="Search">{% icon "search" 21 %}</button>
+      </form>
+      <div class="suggest" data-suggest hidden></div>
+    </div>
+    <div class="tools">
+      <a href="{% url 'accounts:dashboard' %}" aria-label="My account">{% icon "user" 23 %}</a>
+      <a href="{% url 'cart:wishlist' %}" aria-label="Wishlist">{% icon "heart" 23 %}<span class="count" data-count="wishlist"{% if not wishlist_ids %} hidden{% endif %}>{{ wishlist_ids|length }}</span></a>
+      <a href="{% url 'cart:detail' %}" data-open-bag aria-label="Shopping bag">{% icon "shopping-bag" 23 %}<span class="count" data-count="cart"{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</span></a>
+    </div>
+  </div>
+  <nav class="nav" aria-label="Main" data-nav><ul>
+    {% if season %}<li><a class="nav__top season" href="{{ season.get_absolute_url }}">{{ season.name }}</a></li>{% endif %}
+    {% url 'catalog:new' as new_url %}{% url 'catalog:sale' as sale_url %}
+    <li><a class="nav__top" href="{{ new_url }}"{% if request.path == new_url %} aria-current="page"{% endif %}>New In</a></li>
+    {% for c in nav_categories %}{% with url=c.get_absolute_url %}
+    <li><a class="nav__top" href="{{ url }}"{% if request.path == url %} aria-current="page"{% endif %}>{{ c.label }}</a>
+      {% if c.menu_children %}<div class="mega"><div class="wrap">
+        <div class="mega__quick"><a href="{{ url }}">All {{ c.label }}</a><a href="{{ url }}?new=1">New in</a><a href="{{ url }}?sort=popular">Most popular</a><a href="{{ url }}?sale=1">On sale</a></div>
+        <div class="mega__groups">{% regroup c.menu_children by group as groups %}{% for g in groups %}<div><h3>{{ g.grouper|default:"Shop by type" }}</h3><ul>{% for child in g.list %}<li><a href="{{ url }}?sub={{ child.slug }}">{{ child.name }}</a></li>{% endfor %}</ul></div>{% endfor %}</div>
+        {% if c.image %}<a class="mega__photo" href="{{ url }}?new=1"><img src="{{ c.image|thumb:700 }}" alt="" loading="lazy"><span>New for {{ c.label|lower }}</span></a>{% endif %}
+        {% if c.menu_image %}<a class="mega__photo" href="{{ url }}?sort=popular"><img src="{{ c.menu_image|thumb:700 }}" alt="" loading="lazy"><span>Most popular</span></a>{% endif %}
+      </div></div>{% endif %}
+    </li>{% endwith %}{% endfor %}
+    <li><a class="nav__top sale" href="{{ sale_url }}"{% if request.path == sale_url %} aria-current="page"{% endif %}><span>Sale</span></a></li>
+  </ul></nav>
+</header>

@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block title %}Checkout | {{ BRAND.name }}{% endblock %}
+{% block content %}
+<div class="page wrap"><h1 class="page-title">Checkout</h1>
+{% if not user.is_authenticated %}<p class="notice">Have an account? <a class="link" href="{% url 'accounts:login' %}?next={{ request.path }}">Sign in</a> for saved addresses, or continue as a guest.</p>{% endif %}
+<div class="two">
+  <form method="post" id="checkout" data-checkout data-goods="{{ prices.goods }}" data-dhaka="{{ dhaka_charge }}" data-outside="{{ outside_charge }}" data-dhaka-days="{{ DELIVERY.inside_dhaka_days }}" data-outside-days="{{ DELIVERY.outside_dhaka_days }}">{% csrf_token %}
+    <input type="hidden" name="expected_goods" value="{{ prices.goods }}">
+    {{ form.non_field_errors }}
+    <section class="block"><h2>Delivery address</h2>
+      {% if addresses|length > 1 %}<p class="hint" style="margin-bottom:16px">Use a saved address: {% for a in addresses %}<a class="link" href="?address={{ a.pk }}">{{ a.area }}, {{ a.district }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      <div class="form-grid">
+        {% include "includes/field.html" with field=form.full_name %}{% include "includes/field.html" with field=form.phone %}
+        {% include "includes/field.html" with field=form.email css="wide" %}{% include "includes/field.html" with field=form.address css="wide" %}
+        {% include "includes/field.html" with field=form.area %}{% include "includes/field.html" with field=form.district %}
+        {% include "includes/field.html" with field=form.postcode %}{% include "includes/field.html" with field=form.note %}
+      </div>
+      {% if user.is_authenticated %}{% include "includes/field.html" with field=form.save_address css="" %}{% endif %}
+    </section>
+    <section class="block"><h2>Payment</h2><div class="methods">
+      {% for m in methods %}<label class="method{% if not m.available %} is-off{% endif %}"><input type="radio" name="payment_method" value="{{ m.code }}" required{% if not m.available %} disabled{% elif form.payment_method.value == m.code %} checked{% endif %}><span><b>{{ m.label }}{% if m.available and m.sandbox %} (test mode){% endif %}</b><small>{% if m.available %}{{ m.hint }}{% else %}Coming soon{% endif %}</small></span>{% icon m.icon 24 %}</label>{% endfor %}
+    </div>{{ form.payment_method.errors }}</section>
+  </form>
+  <aside class="summary"><h2>Your order</h2>
+    {% for item in items %}{% include "cart/_line.html" with small=1 static_line=1 %}{% endfor %}
+    {% include "cart/_coupon.html" with place="checkout" %}
+    <dl class="sums"><div><dt>Subtotal</dt><dd>{{ prices.subtotal|bdt }}</dd></div>{% if prices.discount %}<div><dt>Discount</dt><dd>-{{ prices.discount|bdt }}</dd></div>{% endif %}<div><dt>Delivery (<span data-days>{{ DELIVERY.inside_dhaka_days }}</span>)</dt><dd data-delivery>{% if prices.delivery %}{{ prices.delivery|bdt }}{% else %}Free{% endif %}</dd></div><div class="total"><dt>Total</dt><dd data-total>{{ prices.total|bdt }}</dd></div></dl>
+    <button class="btn btn--full" form="checkout" data-place style="margin-top:20px">Place order</button>
+    <small class="hint">By ordering you agree to our <a class="link" href="{% url 'core:returns' %}">returns</a> and <a class="link" href="{% url 'core:privacy' %}">privacy</a> policies.</small>
+  </aside>
+</div></div>
+{% endblock %}

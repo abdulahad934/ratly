@@ -1,0 +1,5 @@
+{% extends "accounts/auth.html" %}{% block title %}Sign in | {{ BRAND.name }}{% endblock %}
+{% block auth %}<h1>Sign in</h1><p class="muted">Welcome back.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">{% include "includes/form.html" %}<button class="btn btn--full">Sign in</button></form>
+{% if GOOGLE_READY %}<div class="or-divider">or</div><div class="google-below">{% include "includes/google_button.html" with mode="customer" next=next label="Continue with Google" %}</div>{% endif %}
+<p><a class="link" href="{% url 'accounts:password_reset' %}">Forgot your password?</a></p><p style="margin-top:10px">New here? <a class="link" href="{% url 'accounts:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a></p><p style="margin-top:10px"><a class="link" href="{% url 'dashboard:login' %}">Staff sign in</a></p>{% endblock %}

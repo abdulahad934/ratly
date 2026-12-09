@@ -1,0 +1,13 @@
+{% autoescape off %}Hello {{ order.full_name }},
+
+Thank you for your order {{ order.number }}.
+
+{% for item in order.items.all %}{{ item.quantity }} x {{ item.name }}{% if item.options %} ({{ item.options }}){% endif %}: {{ item.line_total|bdt }}
+{% endfor %}
+Delivery: {{ order.delivery_charge|bdt }}
+Total: {{ order.total|bdt }}
+Payment: {{ order.get_payment_method_display }}
+
+See your order: {{ SITE_URL }}{{ order.get_absolute_url }}
+
+{{ BRAND.name }}{% endautoescape %}

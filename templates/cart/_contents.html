@@ -1,0 +1,10 @@
+{% if items %}
+<div class="two">
+  <div>{% for item in items %}{% include "cart/_line.html" with small=0 %}{% endfor %}</div>
+  <aside class="summary"><h2>Summary</h2>{% include "cart/_free.html" %}
+    <dl class="sums"><div><dt>Subtotal</dt><dd>{{ prices.subtotal|bdt }}</dd></div>{% if prices.discount %}<div><dt>Discount</dt><dd>-{{ prices.discount|bdt }}</dd></div>{% endif %}<div><dt>Delivery</dt><dd>{% if prices.delivery %}From {{ prices.delivery|bdt }}{% else %}Free{% endif %}</dd></div><div class="total"><dt>Total before delivery</dt><dd>{{ prices.goods|bdt }}</dd></div></dl>
+    {% include "cart/_coupon.html" with place="coupon" %}
+    <a class="btn btn--full" href="{% url 'orders:checkout' %}">Checkout</a>
+  </aside>
+</div>
+{% else %}<div class="empty"><h2>Your bag is empty</h2><p>Find something you will love.</p><a class="btn" href="{% url 'catalog:new' %}">Shop new arrivals</a></div>{% endif %}

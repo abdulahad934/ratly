@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Admin sign in | {{ BRAND.name }}</title>
+{% if BRAND.favicon_url %}<link rel="icon" href="{{ BRAND.favicon_url }}">{% else %}<link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">{% endif %}
+<script src="{% static 'js/dash-theme.js' %}"></script>
+<link rel="stylesheet" href="{% static 'css/base.css' %}"><link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+</head>
+<body class="dash-body auth-page">
+<main class="auth">
+  <section class="auth__brand" aria-hidden="true"><div class="auth__mark">{% if BRAND.logo_url %}<img src="{{ BRAND.logo_url }}" alt="">{% else %}<span class="mark">{{ BRAND.name|slice:":1" }}</span><span class="word">{{ BRAND.name }}</span>{% endif %}</div>
+  <p class="auth__tag">Admin panel</p><p class="auth__note">Orders, products, stock, customers, money and reports in one place.</p></section>
+  <section class="auth__panel">
+    <h1>{% block heading %}Sign in to the admin panel{% endblock %}</h1>
+    <p class="muted">{% block intro %}For staff accounts only. Customers sign in on the <a class="link" href="{% url 'accounts:login' %}">shop's page</a>.{% endblock %}</p>
+    {% for m in messages %}<div class="alert alert--{% if m.level_tag == "error" %}error" role="alert{% else %}info" role="status{% endif %}">{{ m }}</div>{% endfor %}
+    {% block form %}{% if GOOGLE_READY %}{% include "includes/google_button.html" with mode="admin" next=next label="Sign in with Google" %}<div class="or-divider">or use your password</div>{% endif %}
+    <form method="post" class="form" novalidate>{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+      {% if form.non_field_errors %}<div class="alert alert--error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+      <div class="field{% if form.username.errors %} has-error{% endif %}"><label for="id_username">Email</label><input type="email" name="username" id="id_username" value="{{ form.username.value|default:'' }}" autocomplete="username" required autofocus>{% for e in form.username.errors %}<small class="error">{{ e }}</small>{% endfor %}</div>
+      <div class="field{% if form.password.errors %} has-error{% endif %}"><label for="id_password">Password</label><input type="password" name="password" id="id_password" autocomplete="current-password" required>{% for e in form.password.errors %}<small class="error">{{ e }}</small>{% endfor %}</div>
+      <button class="btn btn--block">Sign in</button>
+    </form>
+    <p class="auth__links"><a class="link" href="{% url 'accounts:password_reset' %}">Forgot your password?</a> · <a class="link" href="{% url 'core:home' %}">Back to the shop</a></p>
+    {% if GOOGLE_READY %}<p class="muted google-note">Google sign-in works only for staff members a Super Admin has approved.</p>{% else %}<p class="muted google-note">Sign in with Google: pending configuration.</p>{% endif %}{% endblock %}
+  </section>
+</main>
+</body>
+</html>

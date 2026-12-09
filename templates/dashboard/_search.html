@@ -1,0 +1,1 @@
+{% if groups %}{% for title, rows in groups %}<p class="palette__group">{{ title }}</p><ul>{% for label, sub, url in rows %}<li><a href="{{ url }}"><b>{{ label }}</b><span>{{ sub }}</span></a></li>{% endfor %}</ul>{% endfor %}{% elif term|length >= 2 %}<p class="muted">Nothing found for “{{ term }}”.</p>{% else %}<p class="muted">Type at least two letters.</p>{% endif %}

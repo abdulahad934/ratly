@@ -1,0 +1,4 @@
+<div class="quick">
+  {% with image=product.primary_image %}{% if image %}<img src="{{ image.image|thumb:1000 }}" alt="{{ image.alt_text }}">{% endif %}{% endwith %}
+  <div><h2>{{ product.name }}</h2>{% include "includes/price.html" %}<p style="margin-top:14px">{{ product.description|truncatewords:30 }}</p>{% include "includes/buy_form.html" %}<a class="link" href="{{ product.get_absolute_url }}">View full details</a></div>
+</div>

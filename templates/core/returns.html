@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Returns and refunds | {{ BRAND.name }}{% endblock %}
+{% block content %}
+<div class="page narrow prose"><h1 class="page-title">Returns and refunds</h1>
+<p>If something is not right, contact us within {{ RETURN_DAYS }} days of delivery.</p>
+<h2>What can be returned</h2><ul><li>Unworn, unwashed items with their tags and packaging.</li><li>Items that arrived damaged, faulty or different from your order.</li></ul><p>For hygiene reasons, earrings cannot be returned unless they are faulty.</p>
+<h2>How to return</h2><ul><li><a class="link" href="{% url 'core:contact' %}">Contact us</a> with your order number and the reason.</li><li>We confirm the return and arrange the pickup or drop-off.</li><li>We check the item once it arrives.</li></ul>
+<h2>Refunds</h2><p>Approved refunds go to your original bKash or Nagad account. For cash on delivery, we refund to a bKash or Nagad number you choose. Please allow up to 10 working days after we receive the item.</p>
+<h2>Delivery costs</h2><p>We cover return delivery if the item is faulty or we sent the wrong one. Otherwise the return delivery cost is yours.</p>
+<h2>Cancelling an order</h2><p>You can cancel from your order page until we confirm the order. After that, please contact us.</p></div>
+{% endblock %}

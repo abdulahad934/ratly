@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ BRAND.name }}{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ BRAND.description }}{% endblock %}">
+  <meta name="theme-color" content="{{ COLORS.brand }}">
+  <meta property="og:title" content="{% block og_title %}{{ BRAND.name }}{% endblock %}">
+  <meta property="og:site_name" content="{{ BRAND.name }}">
+  {% block meta %}{% endblock %}
+  {% if BRAND.share_image_url %}<meta property="og:image" content="{{ SITE_URL }}{{ BRAND.share_image_url }}">{% endif %}
+  {% if BRAND.favicon_url %}<link rel="icon" href="{{ BRAND.favicon_url }}">{% else %}<link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">{% endif %}
+  <link rel="preload" href="{% static 'fonts/instrument.woff2' %}" as="font" type="font/woff2" crossorigin>
+  {% include "includes/theme.html" %}
+  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+  <link rel="stylesheet" href="{% static 'css/shop.css' %}">
+  <script src="{% static 'js/shop.js' %}" defer></script>
+  {% if TRACKING.pixel or TRACKING.ga %}<script src="{% static 'js/tracking.js' %}" defer></script>{% endif %}
+</head>
+<body{% if TRACKING.pixel %} data-pixel="{{ TRACKING.pixel }}"{% endif %}{% if TRACKING.ga %} data-ga="{{ TRACKING.ga }}"{% endif %}>
+{% if PREVIEW_MODE %}<div class="preview-bar" role="note">Preview website: for viewing only. Orders and payments are switched off.</div>{% endif %}
+<a class="skip" href="#main">Skip to content</a>
+{% include "includes/header.html" %}
+
+<main id="main">{% block content %}{% endblock %}</main>
+
+<footer class="footer"><div class="wrap">
+  <div class="footer__grid">
+    <div><a class="logo" href="{% url 'core:home' %}">{% include "includes/logo.html" %}</a><p>{{ BRAND.footer_text|default:BRAND.slogan }}</p></div>
+    <div><h2>Shop</h2><ul>{% for c in nav_categories %}<li><a href="{{ c.get_absolute_url }}">{{ c.name }}</a></li>{% endfor %}<li><a href="{% url 'catalog:best' %}">Best Sellers</a></li><li><a href="{% url 'catalog:sale' %}">Sale</a></li></ul></div>
+    <div><h2>Help</h2><ul><li><a href="{% url 'orders:track' %}">Track your order</a></li><li><a href="{% url 'core:delivery' %}">Delivery</a></li><li><a href="{% url 'core:returns' %}">Returns and refunds</a></li><li><a href="{% url 'core:size_guide' %}">Size guide</a></li><li><a href="{% url 'core:contact' %}">Contact us</a></li></ul></div>
+    <div><h2>About</h2><ul><li><a href="{% url 'core:about' %}">Our story</a></li><li><a href="{% url 'core:privacy' %}">Privacy policy</a></li><li><a href="{% url 'core:terms' %}">Terms and conditions</a></li><li><a href="{% url 'accounts:dashboard' %}">My account</a></li></ul></div>
+    <div><h2>Contact</h2><ul><li>{{ CONTACT.phone }}</li><li><a href="mailto:{{ CONTACT.email }}">{{ CONTACT.email }}</a></li><li>{{ CONTACT.address }}</li><li>{{ CONTACT.hours }}</li>
+      {% if CONTACT.facebook %}<li><a href="{{ CONTACT.facebook }}" rel="noopener">Facebook</a></li>{% endif %}{% if CONTACT.instagram %}<li><a href="{{ CONTACT.instagram }}" rel="noopener">Instagram</a></li>{% endif %}{% if CONTACT.youtube %}<li><a href="{{ CONTACT.youtube }}" rel="noopener">YouTube</a></li>{% endif %}{% if CONTACT.tiktok %}<li><a href="{{ CONTACT.tiktok }}" rel="noopener">TikTok</a></li>{% endif %}{% if CONTACT.whatsapp %}<li><a href="{{ CONTACT.whatsapp }}" rel="noopener">WhatsApp</a></li>{% endif %}</ul></div>
+  </div>
+  <div class="footer__end"><span>&copy; {% now "Y" %} {{ BRAND.name }}</span><span>Cash on Delivery | bKash | Nagad</span></div>
+</div></footer>
+
+{% include "includes/menu.html" %}
+<dialog class="panel panel--right" id="bag" aria-label="Shopping bag"><button class="close" data-close aria-label="Close">{% icon "x" 22 %}</button><div data-bag-body data-url="{% url 'cart:drawer' %}" data-page="{% url 'cart:detail' %}"></div></dialog>
+<dialog class="modal" id="quick-view" aria-label="Quick view"><button class="close" data-close aria-label="Close">{% icon "x" 22 %}</button><div data-quick-body></div></dialog>
+{% include "includes/messages.html" %}
+</body>
+</html>

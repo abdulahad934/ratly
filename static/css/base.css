@@ -1,0 +1,76 @@
+/* Shared by the shop and the dashboard. Colours come from store_config.py. */
+@font-face { font-family: "Instrument Sans"; src: url("../fonts/instrument.woff2") format("woff2"); font-weight: 400 700; font-stretch: 75% 100%; font-display: swap; }
+@font-face { font-family: "Taka"; src: url("../fonts/taka.woff2") format("woff2"); unicode-range: U+09F3; }
+
+*, *::before, *::after { box-sizing: border-box; }
+:root { --display: "Taka", "Instrument Sans", "Arial Narrow", Arial, sans-serif; --sans: "Taka", "Instrument Sans", Arial, sans-serif; --ease: cubic-bezier(.2, .7, .2, 1); --error: #9c2b22; --success: #2f6144; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; background: var(--ivory); color: var(--text); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+legend { padding: 0; }
+img { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+.icon { flex: none; display: block; }
+:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[hidden] { display: none !important; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 12px 32px; background: var(--brand); color: #fff; border: 1px solid var(--brand); font-size: 16px; font-weight: 600; text-align: center; transition: background .3s, color .3s, border-color .3s; }
+.btn:hover { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.btn--outline { background: transparent; color: var(--brand); }
+.btn--outline:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn--light { background: #fff; border-color: #fff; color: var(--ink); }
+.btn--danger { background: transparent; border-color: var(--error); color: var(--error); }
+.btn--danger:hover { background: var(--error); border-color: var(--error); color: #fff; }
+.btn--full { width: 100%; }
+.btn--small { min-height: 40px; padding: 7px 18px; }
+.btn:disabled { background: var(--sand); border-color: var(--sand); color: var(--muted); cursor: not-allowed; }
+.link { border-bottom: 1px solid currentColor; padding-bottom: 1px; transition: color .2s; }
+.link:hover { color: var(--gold-dark); }
+
+.field { display: block; margin-bottom: 20px; }
+.field > label, .field > .label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
+.field > label.check { display: flex; margin: 0; font-size: inherit; font-weight: 400; }
+.field small, .hint { display: block; margin-top: 5px; color: var(--muted); font-size: 13.5px; }
+input:not([type=checkbox], [type=radio], [type=file], [type=color], [type=hidden]), select, textarea { width: 100%; min-height: 48px; padding: 10px 14px; background: #fff; border: 1px solid var(--sand); border-radius: 0; transition: border-color .2s; }
+input:hover, select:hover, textarea:hover { border-color: var(--gold); }
+input::placeholder, textarea::placeholder { color: #68736d; }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; accent-color: var(--brand); flex: none; }
+.check { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.errorlist, .error { color: var(--error); font-size: 14px; margin-top: 5px; }
+.field .errorlist { margin-bottom: 0; }
+
+.messages { position: fixed; z-index: 90; right: 20px; bottom: 20px; width: min(380px, calc(100vw - 40px)); display: grid; gap: 10px; }
+.message { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 15px 18px; background: var(--ink); color: #fff; border-left: 4px solid var(--gold); box-shadow: 0 14px 40px rgb(20 32 27 / .22); animation: rise .4s var(--ease); }
+.message.error, .message.warning { margin: 0; font-size: inherit; border-color: #e2796f; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+
+.status { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; white-space: nowrap; }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+.status.delivered::before, .status.paid::before { background: var(--success); }
+.status.cancelled::before, .status.returned::before, .status.refund_due::before { background: var(--error); }
+.pager { display: flex; justify-content: center; align-items: center; gap: 22px; margin-top: 56px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+/* Google sign-in button, following Google's branding rules: white (dark: #131314), grey outline, the four-colour G,
+   14px medium text. Shared by the shop and the admin sign-in pages. */
+.gsi-form{margin:0}
+.gsi{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:44px;padding:0 16px;background:#fff;color:#1f1f1f;border:1px solid #747775;border-radius:4px;font:500 14px/1.2 Roboto,"Segoe UI",Arial,sans-serif;letter-spacing:.25px;cursor:pointer;transition:background-color .2s,box-shadow .2s}
+.gsi:hover{background:#f8f9fa;box-shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15)}
+.gsi:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
+.gsi.is-loading{cursor:progress;opacity:.8}
+.gsi__icon{display:flex}
+.gsi__spin{display:none;width:16px;height:16px;border:2px solid #dadce0;border-top-color:#1a73e8;border-radius:50%;animation:gsi-spin .8s linear infinite}
+.gsi.is-loading .gsi__spin{display:block}
+.gsi.is-loading .gsi__icon{display:none}
+@keyframes gsi-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.gsi__spin{animation-duration:2.4s}}
+[data-theme="dark"] .gsi{background:#131314;color:#e3e3e3;border-color:#8e918f}
+[data-theme="dark"] .gsi:hover{background:#1e1f20}
+.or-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:#8a8a8a;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.or-divider::before,.or-divider::after{content:"";flex:1;height:1px;background:currentColor;opacity:.35}
+.google-note{margin-top:14px;font-size:13px}

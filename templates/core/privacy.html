@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Privacy policy | {{ BRAND.name }}{% endblock %}
+{% block content %}
+<div class="page narrow prose"><h1 class="page-title">Privacy policy</h1>
+<p>This page explains what {{ BRAND.name }} collects, why, and the choices you have.</p>
+<h2>What we collect</h2><ul><li>Your name, mobile number, email and delivery address when you order or open an account.</li><li>Your orders, wishlist, reviews and messages to us.</li><li>Your IP address, used briefly to protect the site from abuse.</li></ul>
+<h2>Payments</h2><p>bKash and Nagad payments happen on their own secure pages. We never see or store your PIN or one-time code. We keep only the transaction reference.</p>
+<h2>How we use it</h2><p>We use your details to deliver orders, answer questions, prevent fraud and, if you subscribe, send news. We share delivery details with our courier partners. We do not sell your information.</p>
+<h2>Cookies</h2><p>We use cookies to keep you signed in, remember your bag and protect forms. Two small cookies help us run the shop: one counts how many people visit each day (it holds only today's date), and one remembers which of our advertisements brought you here, for 30 days. Neither contains anything about you.</p>{% if TRACKING.pixel or TRACKING.ga %}<p>We also use {% if TRACKING.pixel %}the Facebook Pixel{% endif %}{% if TRACKING.pixel and TRACKING.ga %} and {% endif %}{% if TRACKING.ga %}Google Analytics{% endif %} to measure our advertising. These services set their own cookies and receive information about the pages you visit and orders you place. You can block them in your browser settings.</p>{% endif %}
+<h2>Your choices</h2><p>You can edit your details in your account at any time. To unsubscribe, get a copy of your information or have it deleted, write to <a class="link" href="mailto:{{ CONTACT.email }}">{{ CONTACT.email }}</a>. We may need to keep order records where the law requires it.</p></div>
+{% endblock %}

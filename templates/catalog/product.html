@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ product.seo_title|default:product.name }} | {{ BRAND.name }}{% endblock %}
+{% block og_title %}{{ product.name }}{% endblock %}
+{% block description %}{{ product.seo_description|default:product.description|truncatechars:155 }}{% endblock %}
+{% block meta %}<link rel="canonical" href="{{ SITE_URL }}{{ product.get_absolute_url }}">{% with i=product.primary_image %}{% if i %}<meta property="og:image" content="{{ SITE_URL }}{{ i.image.url }}">{% endif %}{% endwith %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><span><a href="{% url 'core:home' %}">Home</a></span><span><a href="{{ product.main_category.get_absolute_url }}">{{ product.main_category.name }}</a></span>{% if product.category.parent %}<span><a href="{{ product.category.get_absolute_url }}">{{ product.category.name }}</a></span>{% endif %}</nav>
+  <div class="product">
+    {% with images=product.images.all %}
+    <div class="media{% if images|length < 2 %} media--single{% endif %}">
+      {% if images|length > 1 %}<div class="thumbs">{% for i in images %}<button type="button" data-photo="{{ i.image|thumb:1400 }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}"><img src="{{ i.image|thumb:200 }}" alt="{{ i.alt_text|default:product.name }}"></button>{% endfor %}</div>{% endif %}
+      <div class="gallery-main">{% with i=images|first %}{% if i %}<button type="button" class="zoomable" data-zoom aria-label="Enlarge photo"><img data-main-photo src="{{ i.image|thumb:1400 }}" alt="{{ i.alt_text|default:product.name }}">{% icon "expand" 20 %}</button>{% endif %}{% endwith %}</div>
+    </div>
+    {% endwith %}
+    <div class="product__info">
+      <span class="muted">{{ product.category.name }}</span>
+      <h1>{{ product.name }}</h1>
+      {% include "includes/price.html" %}{% if product.discount_price %} <span class="badge badge--gold">{{ product.discount_percent }}% off</span>{% endif %}{% if flash_ends %}<p class="flash-note">Flash sale · ends {{ flash_ends|date:"j M, g:i A" }}</p>{% endif %}
+      {% if rating.count %}<p><a class="rating" href="#reviews">{% for i in rating.average|times %}{% icon "star" 16 %}{% endfor %}<span class="muted">&nbsp;{{ rating.average|floatformat:1 }} ({{ rating.count }})</span></a></p>{% endif %}
+      <p>{{ product.description|linebreaksbr }}</p>
+      {% include "includes/buy_form.html" %}
+      <div class="save-line">{% include "includes/wish.html" with text="Save to wishlist" %}</div>
+      <div class="accordion">
+        {% if product.details %}<details open><summary>Fabric and care {% icon "chevron-down" 18 %}</summary><div>{{ product.details|linebreaks }}</div></details>{% endif %}
+        <details><summary>Delivery and returns {% icon "chevron-down" 18 %}</summary><div>Inside Dhaka: {{ DELIVERY.inside_dhaka|bdt }}, {{ DELIVERY.inside_dhaka_days }}.<br>Outside Dhaka: {{ DELIVERY.outside_dhaka|bdt }}, {{ DELIVERY.outside_dhaka_days }}.{% if DELIVERY.free_over %}<br>Free delivery from {{ DELIVERY.free_over|bdt }}.{% endif %}<br><a class="link" href="{% url 'core:returns' %}">{{ RETURN_DAYS }}-day returns</a></div></details>
+      </div>
+      <p class="muted">SKU: {{ product.sku }}</p>
+    </div>
+  </div>
+</div>
+<section class="section section--beige" id="reviews"><div class="wrap reviews">
+  <div><h2>Reviews</h2>{% if rating.count %}<p class="muted">{{ rating.average|floatformat:1 }} out of 5, from {{ rating.count }} review{{ rating.count|pluralize }}</p>{% endif %}</div>
+  <div>
+    {% for r in reviews %}<article class="review"><span class="rating" role="img" aria-label="{{ r.rating }} out of 5">{% for i in r.rating|times %}{% icon "star" 16 %}{% endfor %}</span>{% if r.title %}<h3>{{ r.title }}</h3>{% endif %}<p>{{ r.body|linebreaksbr }}</p><small class="muted">{{ r.user.first_name|default:"Customer" }}, verified purchase, {{ r.created_at|date:"j M Y" }}</small></article>
+    {% empty %}<p>No reviews yet. Customers can review a piece once it has been delivered.</p>{% endfor %}
+    {% if review_form %}<form method="post" action="{% url 'catalog:review' product.slug %}" style="margin-top:30px"><h3 style="font-size:24px;margin-bottom:16px">Write a review</h3>{% csrf_token %}{% include "includes/form.html" with form=review_form %}<button class="btn">Send review</button></form>{% endif %}
+    {% if reviewed %}<p class="muted" style="margin-top:20px">Thank you for reviewing this product.</p>{% endif %}
+  </div>
+</div></section>
+<dialog class="zoom" id="zoom" aria-label="Enlarged photo"><button class="close" data-close aria-label="Close">{% icon "x" 24 %}</button><img src="" alt="" data-zoom-photo></dialog>
+{% if related %}<section class="section"><div class="wrap"><div class="head"><h2>You may also like</h2></div><div class="grid">{% for product in related %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div></div></section>{% endif %}
+{% endblock %}

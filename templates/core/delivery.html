@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Delivery | {{ BRAND.name }}{% endblock %}
+{% block content %}
+<div class="page narrow prose"><h1 class="page-title">Delivery</h1>
+<p>We deliver to all 64 districts of Bangladesh.</p>
+<h2>Charges and times</h2><ul><li>Inside Dhaka: {{ DELIVERY.inside_dhaka|bdt }}, usually {{ DELIVERY.inside_dhaka_days }}.</li><li>Outside Dhaka: {{ DELIVERY.outside_dhaka|bdt }}, usually {{ DELIVERY.outside_dhaka_days }}.</li>{% if DELIVERY.free_over %}<li>Free delivery on orders from {{ DELIVERY.free_over|bdt }}.</li>{% endif %}</ul>
+<h2>Paying</h2><p>Pay with Cash on Delivery, or online with bKash or Nagad where shown at checkout. For Cash on Delivery, please keep the exact amount ready.</p>
+<h2>Tracking</h2><p>Follow your parcel on the <a class="link" href="{% url 'orders:track' %}">order tracking page</a> with your order number and mobile number.</p>
+<h2>If you are not at home</h2><p>The courier will call you before delivery. If they cannot reach you after several attempts, the parcel comes back to us and we will contact you.</p></div>
+{% endblock %}

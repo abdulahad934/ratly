@@ -1,0 +1,7 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block content %}<p class="intro">Payment methods customers can choose at checkout. A method switches on by itself once its merchant credentials are in the <code>.env</code> file on the server. Credentials are never shown or typed here.</p>
+<div class="cards-3">{% for m in methods %}<section class="card method"><div class="method__head">{% icon m.icon 22 %}<h2>{{ m.label }}</h2></div>
+{% if m.code == "cod" %}<p><span class="pill pill--active">On</span></p><p class="hint">Customers pay the courier in cash. Track the money under Courier payments.</p>
+{% elif m.available %}<p><span class="pill pill--active">On</span> {% if m.sandbox %}<span class="pill pill--low">Test mode: no real money</span>{% else %}<span class="pill pill--delivered">Live</span>{% endif %}</p><p class="hint">A payment counts only after {{ m.label }} confirms it to the server.</p>
+{% else %}<p><span class="pill pill--pending-config">Pending configuration</span></p><p class="hint">Hidden from checkout until the merchant credentials from {{ m.label }} are added. See README, section “Online payments”.</p>{% endif %}</section>{% endfor %}</div>
+{% endblock %}

@@ -1,0 +1,104 @@
+"""The Render preview setup: preview mode, DATABASE_URL, admin from environment variables, demo snapshot."""
+import os
+from unittest.mock import patch
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import override_settings
+from django.urls import reverse
+
+from apps.accounts.models import User
+from apps.catalog.models import Product
+from apps.orders.models import Order
+from config.settings import _database_url
+
+from .test_admin_panel import LedgerTestCase
+
+
+class DatabaseUrlTests(LedgerTestCase):
+    def test_render_style_addresses(self):
+        db = _database_url("postgresql://shop:p%40ss%2Fword@dpg-abc123-a/shop")
+        self.assertEqual((db["USER"], db["PASSWORD"], db["HOST"], db["PORT"], db["NAME"]),
+                         ("shop", "p@ss/word", "dpg-abc123-a", "5432", "shop"))
+        db = _database_url("postgres://u:p@host.example.com:6543/db?sslmode=require")
+        self.assertEqual((db["PORT"], db["OPTIONS"]), ("6543", {"sslmode": "require"}))
+        with self.assertRaises(Exception):
+            _database_url("mysql://u:p@h/db")
+
+
+@override_settings(PREVIEW_MODE=True)
+class PreviewModeTests(LedgerTestCase):
+    def test_banner_noindex_and_robots(self):
+        response = self.client.get("/")
+        self.assertContains(response, "Preview website")
+        self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+        self.assertEqual(self.client.get("/robots.txt").content.decode().strip(), "User-agent: *\nDisallow: /")
+
+    def test_no_orders_or_payments(self):
+        self.add()
+        self.assertEqual(self.client.get(reverse("orders:checkout")).status_code, 200)  # the page can be seen
+        response = self.client.post(reverse("orders:checkout"), {
+            "name": "Test", "phone": "01712345678", "email": "t@example.com", "district": "Dhaka",
+            "area": "Gulshan", "address": "House 1", "payment_method": "cod", "delivery": "inside"})
+        self.assertRedirects(response, reverse("cart:detail"), fetch_redirect_response=False)
+        self.assertFalse(Order.objects.exists())
+        response = self.client.get("/payments/callback/ANY/?status=success")
+        self.assertEqual(response.status_code, 302)
+
+    def test_dashboard_still_works_with_banner(self):
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("dashboard:overview")), "Preview website")
+
+
+class PreviewSettingsTests(LedgerTestCase):
+    def test_preview_switches_payment_and_courier_keys_off(self):
+        import importlib
+
+        import config.settings as conf
+        with patch.dict(os.environ, {"PREVIEW_MODE": "True", "BKASH_APP_KEY": "k", "NAGAD_MERCHANT_ID": "m",
+                                     "REDX_API_TOKEN": "t", "SMS_API_KEY": "s"}):
+            fresh = importlib.reload(conf)
+            self.assertEqual((fresh.BKASH["app_key"], fresh.NAGAD["merchant_id"], fresh.COURIERS["redx"]["token"],
+                              fresh.SMS["api_key"]), ("", "", "", ""))
+        importlib.reload(conf)
+
+
+class AdminFromEnvTests(LedgerTestCase):
+    def test_creates_once_and_never_changes_an_existing_account(self):
+        env = {"PREVIEW_ADMIN_EMAIL": "Owner@Example.com", "PREVIEW_ADMIN_PASSWORD": "a-Long-preview-pass-2026"}
+        with patch.dict(os.environ, env):
+            call_command("ensure_admin_from_env", verbosity=0)
+        owner = User.objects.get(email="owner@example.com")
+        self.assertTrue(owner.is_superuser and owner.is_staff)
+        self.assertEqual(list(owner.groups.values_list("name", flat=True)), ["Super Admin"])
+        with patch.dict(os.environ, {**env, "PREVIEW_ADMIN_PASSWORD": "another-Long-pass-2027"}):
+            call_command("ensure_admin_from_env", verbosity=0)
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("a-Long-preview-pass-2026"))  # unchanged
+
+    def test_weak_password_is_refused(self):
+        with patch.dict(os.environ, {"PREVIEW_ADMIN_EMAIL": "o@example.com", "PREVIEW_ADMIN_PASSWORD": "12345"}):
+            with self.assertRaises(CommandError):
+                call_command("ensure_admin_from_env", verbosity=0)
+        self.assertFalse(User.objects.filter(email="o@example.com").exists())
+
+
+class LoadPreviewTests(LedgerTestCase):
+    def test_refuses_outside_preview_mode(self):
+        with self.assertRaises(CommandError):
+            call_command("load_preview", verbosity=0)
+
+    @override_settings(PREVIEW_MODE=True)
+    def test_never_loads_over_existing_data(self):
+        before = Product.objects.count()  # the test catalogue already has a product
+        call_command("load_preview", verbosity=0)
+        self.assertEqual(Product.objects.count(), before)
+
+    @override_settings(PREVIEW_MODE=True)
+    def test_loads_the_demo_catalogue_into_an_empty_database(self):
+        User.objects.all().delete()
+        Product.objects.all().delete()
+        call_command("load_preview", verbosity=0)
+        self.assertGreater(Product.objects.filter(sku__startswith="DEMO-").count(), 50)
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(Order.objects.exists())

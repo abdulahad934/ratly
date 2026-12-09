@@ -1,0 +1,10 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block subtitle %}{% if item %}<p class="sub"><span class="pill pill--{{ item.status }}">{{ item.get_status_display }}</span>{% if item.sent_at %} · sent {{ item.sent_at|date:"j M Y, g:i A" }}{% endif %}</p>{% endif %}{% endblock %}
+{% block actions %}{% if item and editable %}<form method="post" data-confirm="Send “{{ item.subject }}” to {{ recipients }} people now? This cannot be undone.">{% csrf_token %}<button class="btn btn--small" name="action" value="send"{% if not recipients %} disabled{% endif %}>{% icon "send" 16 %}Send to {{ recipients }}</button></form>{% endif %}{% endblock %}
+{% block content %}
+{% if item and not editable %}<section class="kpis kpis--3"><div class="kpi"><span class="kpi__label">Recipients</span><strong>{{ item.recipients }}</strong></div><div class="kpi"><span class="kpi__label">Sent</span><strong>{{ item.sent_count }}</strong></div><div class="kpi"><span class="kpi__label">Failed</span><strong>{{ item.failed_count }}</strong></div></section>{% endif %}
+<div class="grid-2-1"><section class="card card--form"><form method="post" class="form form--grid" novalidate>{% csrf_token %}
+{% for f in form.visible_fields %}{% include "dashboard/_field.html" with wide=True %}{% endfor %}
+{% if editable %}<div class="buttons full"><button class="btn btn--outline">Save draft</button><a class="btn btn--outline" href="{% url 'dashboard:campaigns' %}">Cancel</a></div>{% endif %}</form></section>
+<section class="card"><h2>Before you send</h2><ul class="numbered"><li>Only people who subscribed to the newsletter receive campaigns. Each email has an unsubscribe link.</li><li>Add a campaign tag to see the orders it brought in under Reports → Campaigns.</li><li>Send yourself a test first: subscribe with your own email and choose “Newsletter subscribers”.</li></ul>{% if recipients is not None %}<p class="hint">This audience has <b>{{ recipients }}</b> subscribed recipient{{ recipients|pluralize }} right now.</p>{% endif %}</section></div>
+{% endblock %}

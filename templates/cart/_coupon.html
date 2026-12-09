@@ -1,0 +1,5 @@
+{% if prices.coupon %}
+<form method="post" action="{% url 'cart:coupon' %}" data-cart="{{ place }}" class="sums">{% csrf_token %}<div><span>Coupon <b>{{ prices.coupon.code }}</b></span><button class="link" name="remove" value="1">Remove</button></div></form>
+{% else %}
+<form class="coupon" method="post" action="{% url 'cart:coupon' %}" data-cart="{{ place }}">{% csrf_token %}<input name="code" placeholder="Coupon code" aria-label="Coupon code" maxlength="30" required><button class="btn">Apply</button></form>
+{% endif %}

@@ -1,0 +1,4 @@
+{% extends "dashboard/login.html" %}
+{% block heading %}{% if staff %}This page is not part of your role{% else %}This account cannot open the admin panel{% endif %}{% endblock %}
+{% block intro %}{% if staff %}Your role does not include this page. Ask the shop owner (Super Admin) if you need it.{% else %}You are signed in{% if user.is_authenticated %} as <b>{{ user.email }}</b>{% endif %}, which is a customer account. Sign in with a staff account instead.{% endif %}{% endblock %}
+{% block form %}<div class="buttons">{% if staff %}<a class="btn" href="{% url 'dashboard:overview' %}">Back to the dashboard</a>{% else %}<form method="post" action="{% url 'dashboard:switch_account' %}">{% csrf_token %}<button class="btn">Sign in with a staff account</button></form>{% endif %}<a class="btn btn--outline" href="{% url 'core:home' %}">Go to the shop</a></div>{% endblock %}

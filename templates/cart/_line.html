@@ -1,0 +1,15 @@
+{% with p=item.variant.product %}
+<div class="line{% if small %} line--small{% endif %}">
+  <a href="{{ p.get_absolute_url }}">{% with i=p.primary_image %}{% if i %}<img src="{{ i.image|thumb:200 }}" alt="">{% endif %}{% endwith %}</a>
+  <div><h3><a href="{{ p.get_absolute_url }}">{{ p.name }}</a></h3>{% if item.variant.label %}<p class="muted">{{ item.variant.label }}</p>{% endif %}
+    {% if static_line %}<p class="muted">Quantity: {{ item.quantity }}</p>{% else %}
+    <form method="post" action="{% url 'cart:update' item.pk %}" data-cart="line">{% csrf_token %}
+      <div class="qty"><button type="button" data-step="-1" aria-label="Decrease quantity">{% icon "minus" 15 %}</button><input type="number" name="quantity" value="{{ item.quantity }}" min="1" max="{{ max_per_item }}" data-line-qty aria-label="Quantity of {{ p.name }}"><button type="button" data-step="1" aria-label="Increase quantity">{% icon "plus" 15 %}</button></div>
+      <noscript><button class="remove">Update</button></noscript>
+    </form>
+    <form method="post" action="{% url 'cart:update' item.pk %}" data-cart="line">{% csrf_token %}<input type="hidden" name="quantity" value="0"><button class="remove" aria-label="Remove {{ p.name }}">Remove</button></form>
+    {% if item.variant.stock < item.quantity %}<p class="error">{% if item.variant.stock %}Only {{ item.variant.stock }} left{% else %}Out of stock{% endif %}</p>{% endif %}{% endif %}
+  </div>
+  <span class="price">{{ item.line_total|bdt }}</span>
+</div>
+{% endwith %}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{% if BRAND.seo_title %}{{ BRAND.seo_title }}{% else %}{{ BRAND.name }} | {{ BRAND.slogan }}{% endif %}{% endblock %}
+{% block description %}{{ BRAND.seo_description|default:BRAND.description }}{% endblock %}
+{% block content %}
+{% if slides %}
+<section class="hero" data-hero aria-label="Seasonal collections">
+  <div class="hero__slides">
+  {% for s in slides %}
+    <div class="slide slide--{{ s.text_tone }}{% if forloop.first %} is-active{% endif %}">
+      <img src="{{ s.image.url }}" alt=""{% if not forloop.first %} loading="lazy"{% else %} fetchpriority="high"{% endif %}>
+      <div class="wrap"><div class="slide__text">
+        {% if s.eyebrow %}<p class="eyebrow">{{ s.eyebrow }}</p>{% endif %}
+        {% if forloop.first %}<h1>{{ s.title }}</h1>{% else %}<h2>{{ s.title }}</h2>{% endif %}
+        <p>{{ s.subtitle }}</p>
+        <a class="btn" href="{{ s.link }}">{{ s.button_text }}</a>
+      </div></div>
+    </div>
+  {% endfor %}
+  </div>
+  {% if slides|length > 1 %}<div class="hero__controls"><button class="pause" data-pause>Pause</button><button data-slide="-1" aria-label="Previous slide">{% icon "chevron-left" 22 %}</button><button data-slide="1" aria-label="Next slide">{% icon "chevron-right" 22 %}</button></div>{% endif %}
+</section>
+{% endif %}
+
+<section class="benefits" aria-label="Why shop with us"><ul class="wrap">
+  <li>{% icon "truck" 27 %}<div><b>Fast delivery across Bangladesh</b><span>{{ DELIVERY.inside_dhaka_days }} inside Dhaka</span></div></li>
+  <li>{% icon "shield-check" 27 %}<div><b>Secure payment</b><span>COD, bKash and Nagad</span></div></li>
+  <li>{% icon "rotate-ccw" 27 %}<div><b>Easy returns</b><span>Within {{ RETURN_DAYS }} days</span></div></li>
+  <li>{% icon "headphones" 27 %}<div><b>Customer support</b><span>{{ CONTACT.hours }}</span></div></li>
+</ul></section>
+
+{% if trending %}
+<section class="section"><div class="wrap" data-rail>
+  <div class="head"><h2>Trending categories</h2><div class="head__side">{% include "includes/arrows.html" %}</div></div>
+  <div class="rail">{% for c in trending %}<a class="tile trend" href="{{ c.get_absolute_url }}"><img src="{{ c.image|thumb:700 }}" alt="" loading="lazy"><span>{{ c.name }}</span></a>{% endfor %}</div>
+</div></section>
+{% endif %}
+
+{% if new_arrivals %}
+<section class="section section--beige"><div class="wrap" data-rail>
+  <div class="head"><h2>New arrivals</h2>
+    <div class="tabs" role="group" aria-label="Filter new arrivals"><button data-tab="" aria-pressed="true">All</button>{% for c in nav_categories %}<button data-tab="{{ c.slug }}" aria-pressed="false">{{ c.label }}</button>{% endfor %}</div>
+    <div class="head__side"><a class="link" href="{% url 'catalog:new' %}">See all</a>{% include "includes/arrows.html" %}</div>
+  </div>
+  <div class="rail" data-tabbed>{% for product in new_arrivals %}{% include "includes/card.html" with limit=12 counter=forloop.counter %}{% endfor %}</div>
+</div></section>
+{% endif %}
+
+{% if panels %}<section class="panels" aria-label="Seasonal stories">{% for b in panels %}<a class="panel-tile panel-tile--{{ b.text_tone }}" href="{{ b.link }}"><img src="{{ b.image|thumb:1400 }}" alt="" loading="lazy"><div>{% if b.eyebrow %}<span>{{ b.eyebrow }}</span>{% endif %}<h2>{{ b.title }}</h2><span class="btn btn--light">{{ b.button_text }}</span></div></a>{% endfor %}</section>{% endif %}
+
+{% if popular %}
+<section class="section"><div class="wrap" data-rail>
+  <div class="head"><h2>Popular products</h2><div class="head__side"><a class="link" href="{% url 'catalog:popular' %}">See all</a>{% include "includes/arrows.html" %}</div></div>
+  <div class="rail">{% for product in popular %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+</div></section>
+{% endif %}
+
+{% if on_sale %}
+<section class="saleband"><div class="wrap" data-rail>
+  <div class="head"><h2>The sale</h2><div class="head__side"><a class="link" href="{% url 'catalog:sale' %}">See all offers</a>{% include "includes/arrows.html" %}</div></div>
+  <div class="rail">{% for product in on_sale %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+</div></section>
+{% endif %}
+
+{% if best_sellers %}
+<section class="section"><div class="wrap">
+  <div class="head"><h2>Best sellers</h2><a class="link" href="{% url 'catalog:best' %}">See all</a></div>
+  <div class="grid">{% for product in best_sellers %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+</div></section>
+{% endif %}
+
+{% if promo %}
+<section class="promo promo--{{ promo.text_tone }}"><img src="{{ promo.image.url }}" alt="" loading="lazy"><div class="wrap"><div><h2>{{ promo.title }}</h2><p>{{ promo.subtitle }}</p><a class="btn" href="{{ promo.link }}">{{ promo.button_text }}</a></div></div></section>
+{% endif %}
+
+{% if collections %}
+<section class="section"><div class="wrap">
+  <div class="head"><h2>Shop the collections</h2></div>
+  <div class="collections">{% for c in collections %}<a class="tile" href="{{ c.get_absolute_url }}"><img src="{{ c.image|thumb:1000 }}" alt="" loading="lazy"><div class="tile__text"><h3>{{ c.name }}</h3><span>{{ c.description }} {% icon "arrow-right" 18 %}</span></div></a>{% endfor %}</div>
+</div></section>
+{% endif %}
+
+<section class="section section--beige"><div class="wrap news">
+  <div><h2>First to know</h2><p>New collections and private sales, sent to your inbox.</p></div>
+  <form method="post" action="{% url 'core:newsletter' %}">{% csrf_token %}<input type="email" name="email" placeholder="Your email address" aria-label="Email address" required autocomplete="email"><button class="btn">Subscribe</button></form>
+</div></section>
+
+{% if gallery %}<section class="gallery" aria-label="Style gallery">{% for g in gallery %}{% firstof g.link CONTACT.instagram as href %}<{% if href %}a href="{{ href }}"{% else %}div{% endif %} class="tile"><img src="{{ g.image|thumb:700 }}" alt="{{ g.alt_text }}" loading="lazy"></{% if href %}a{% else %}div{% endif %}>{% endfor %}</section>{% endif %}
+{% endblock %}

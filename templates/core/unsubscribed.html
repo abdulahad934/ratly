@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block title %}Unsubscribe | {{ BRAND.name }}{% endblock %}
+{% block content %}<div class="page narrow prose"><h1 class="page-title">{% if ok %}You are unsubscribed{% else %}This link has expired{% endif %}</h1><p>{% if ok %}We will not send you any more newsletters.{% else %}Write to <a class="link" href="mailto:{{ CONTACT.email }}">{{ CONTACT.email }}</a> and we will remove you.{% endif %}</p></div>{% endblock %}

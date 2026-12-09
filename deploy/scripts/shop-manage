@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Run a Django management command on the server as the shop user, for example:
+#   sudo shop-manage createsuperuser       sudo shop-manage changepassword you@example.com
+#   sudo shop-manage check_stock            sudo shop-manage backup_db
+set -euo pipefail
+[ "$(id -u)" -eq 0 ] || { echo "Use: sudo shop-manage <command>" >&2; exit 1; }
+cd /srv/shop/app
+exec runuser -u shop -- /srv/shop/venv/bin/python manage.py "$@"

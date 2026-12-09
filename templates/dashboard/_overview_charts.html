@@ -1,0 +1,6 @@
+{% load dash %}<div class="grid-2-1" id="charts">
+<section class="card"><div class="card__head"><h2>Sales trend</h2><span class="muted">Each day, compared with the period before</span></div>{{ sales_chart }}
+<details class="data"><summary>Show as a table</summary><div class="table-wrap"><table class="table table--compact"><thead><tr><th>Day</th><th class="r">Orders</th><th class="r">Sales</th><th class="r">Previous period</th></tr></thead><tbody>{% for r in sales_rows %}<tr><td>{{ r.day|date:"D j M" }}</td><td class="r">{{ r.orders }}</td><td class="r">{{ r.value|bdt }}</td><td class="r">{{ r.previous|bdt }}</td></tr>{% endfor %}</tbody></table></div></details></section>
+<section class="card"><div class="card__head"><h2>New customers</h2><span class="muted">{{ growth_total }} account{{ growth_total|pluralize }}</span></div>{{ growth_chart }}
+<details class="data"><summary>Show as a table</summary><div class="table-wrap"><table class="table table--compact"><tbody>{% for r in growth_rows %}{% if r.value %}<tr><td>{{ r.day|date:"D j M" }}</td><td class="r">{{ r.value }}</td></tr>{% endif %}{% empty %}<tr><td>No new accounts.</td></tr>{% endfor %}</tbody></table></div></details></section>
+</div>

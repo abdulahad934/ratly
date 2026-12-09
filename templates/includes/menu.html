@@ -1,0 +1,15 @@
+<dialog class="panel panel--left" id="menu" aria-label="Menu"><button class="close" data-close aria-label="Close">{% icon "x" 24 %}</button>
+  <nav>
+    {% if season %}<a href="{{ season.get_absolute_url }}">{{ season.name }}</a>{% endif %}<a href="{% url 'catalog:new' %}">New In</a>
+    {% for c in nav_categories %}<details name="menu"><summary>{{ c.label }} {% icon "chevron-down" 20 %}</summary><a href="{{ c.get_absolute_url }}">All {{ c.label }}</a>{% for child in c.menu_children %}<a href="{{ c.get_absolute_url }}?sub={{ child.slug }}">{{ child.name }}</a>{% endfor %}</details>{% endfor %}
+    <a href="{% url 'catalog:sale' %}">Sale</a><a href="{% url 'orders:track' %}">Track order</a><a href="{% url 'core:size_guide' %}">Size guide</a><a href="{% url 'core:contact' %}">Help</a>{% if user.is_staff %}<a href="{% url 'dashboard:overview' %}">Dashboard</a>{% endif %}
+  </nav>
+</dialog>
+<nav class="dock" aria-label="Quick links">
+  <a href="{% url 'core:home' %}">{% icon "house" 21 %}Home</a>
+  <button data-open="#menu">{% icon "layers" 21 %}Shop</button>
+  <a href="{% url 'cart:wishlist' %}">{% icon "heart" 21 %}Wishlist<span class="count" data-count="wishlist"{% if not wishlist_ids %} hidden{% endif %}>{{ wishlist_ids|length }}</span></a>
+  <a href="{% url 'cart:detail' %}" data-open-bag>{% icon "shopping-bag" 21 %}Bag<span class="count" data-count="cart"{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</span></a>
+  <a href="{% url 'accounts:dashboard' %}">{% icon "user" 21 %}Account</a>
+</nav>
+{% if CONTACT.whatsapp %}<a class="help" href="{{ CONTACT.whatsapp }}" rel="noopener" aria-label="Chat with us on WhatsApp">{% icon "message-circle" 21 %}<span>Chat with us</span></a>{% endif %}

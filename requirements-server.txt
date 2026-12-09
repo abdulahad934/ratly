@@ -1,0 +1,4 @@
+# Extra packages for the Linux server (installed by deploy/scripts/03-app.sh).
+-r requirements.txt
+gunicorn>=23,<24
+sentry-sdk>=2,<3

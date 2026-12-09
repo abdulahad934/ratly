@@ -1,0 +1,7 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block content %}{% if intro %}<p class="intro">{{ intro }}</p>{% endif %}
+<section class="card card--form"><form method="post" enctype="multipart/form-data" class="form form--grid" novalidate>{% csrf_token %}
+{% if form.non_field_errors %}<div class="alert alert--error full" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+{% for f in form.hidden_fields %}{{ f }}{% endfor %}{% for f in form.visible_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+{% if variant_list %}<datalist id="variant-list"></datalist>{% endif %}
+<div class="buttons full"><button class="btn">{{ submit|default:"Save" }}</button>{% if cancel %}<a class="btn btn--outline" href="{{ cancel }}">Cancel</a>{% endif %}</div></form></section>{% endblock %}

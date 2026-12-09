@@ -1,0 +1,5 @@
+{% extends "dashboard/login.html" %}
+{% block heading %}Enter your code{% endblock %}
+{% block intro %}Open your authenticator app and type the 6-digit code for {{ BRAND.name }}. Lost your phone? Use one of your backup codes.{% endblock %}
+{% block form %}<form method="post" class="form">{% csrf_token %}{% if error %}<div class="alert alert--error" role="alert"><p>{{ error }}</p></div>{% endif %}<div class="field"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required autofocus></div><button class="btn btn--block">Sign in</button></form>
+<p class="auth__links"><a class="link" href="{% url 'dashboard:login' %}">Start again</a></p>{% endblock %}

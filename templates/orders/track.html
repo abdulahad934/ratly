@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Track your order | {{ BRAND.name }}{% endblock %}
+{% block content %}
+<div class="page narrow"><h1 class="page-title">Track your order</h1>
+{% if order %}<p>Order <b>{{ order.number }}</b>, placed {{ order.created_at|date:"j F Y" }}</p>{% include "orders/_progress.html" %}<ul class="events">{% for e in events %}<li><span>{{ e.text }}</span><span class="muted">{{ e.created_at|date:"j M, g:i A" }}</span></li>{% endfor %}</ul><div class="actions"><a class="btn btn--outline" href="{% url 'orders:track' %}">Track another order</a></div>
+{% else %}<form method="post">{% csrf_token %}{% include "includes/form.html" %}<button class="btn">Track order</button></form>{% endif %}</div>
+{% endblock %}

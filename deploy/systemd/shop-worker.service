@@ -1,0 +1,24 @@
+[Unit]
+Description=Shop background jobs (exports, emails, payment checks, daily database backup)
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
+
+[Service]
+User=shop
+Group=shop
+WorkingDirectory=/srv/shop/app
+ExecStart=/srv/shop/venv/bin/python manage.py run_worker
+UMask=0007
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/shop
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

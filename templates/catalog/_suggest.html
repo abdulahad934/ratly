@@ -1,0 +1,2 @@
+{% for product in products %}<a href="{{ product.get_absolute_url }}">{% with i=product.primary_image %}{% if i %}<img src="{{ i.image|thumb:200 }}" alt="">{% else %}<span></span>{% endif %}{% endwith %}<span>{{ product.name }}</span>{% include "includes/price.html" %}</a>{% empty %}<p>No matches for “{{ term }}”.</p>{% endfor %}
+{% if products %}<a class="all" href="{% url 'catalog:search' %}?q={{ term|urlencode }}{% if request.GET.cat %}&amp;cat={{ request.GET.cat|urlencode }}{% endif %}">See all results</a>{% endif %}

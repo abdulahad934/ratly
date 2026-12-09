@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Contact us | {{ BRAND.name }}{% endblock %}
+{% block content %}
+<div class="page wrap"><h1 class="page-title">Contact us</h1><div class="two">
+  <form method="post">{% csrf_token %}{% include "includes/form.html" %}<button class="btn">Send message</button></form>
+  <aside class="summary"><h2>We are here to help</h2><ul class="contact-list"><li>{% icon "phone" 20 %}{{ CONTACT.phone }}</li><li>{% icon "mail" 20 %}{{ CONTACT.email }}</li><li>{% icon "map-pin" 20 %}{{ CONTACT.address }}</li><li>{% icon "clock" 20 %}{{ CONTACT.hours }}</li></ul><div class="actions"><a class="link" href="{% url 'orders:track' %}">Track an order</a><a class="link" href="{% url 'core:returns' %}">Returns</a></div></aside>
+</div></div>
+{% endblock %}

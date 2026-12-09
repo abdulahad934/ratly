@@ -1,0 +1,4 @@
+{% extends "accounts/base.html" %}
+{% block account %}<h2>Hello{% if user.first_name %}, {{ user.first_name }}{% endif %}</h2><p class="muted" style="margin-bottom:30px">{{ user.email }}</p>
+<h2>Recent orders</h2>{% include "accounts/_orders.html" %}{% if order_total > 5 %}<p style="margin-top:16px"><a class="link" href="{% url 'accounts:orders' %}">See all {{ order_total }} orders</a></p>{% endif %}
+<h2 style="margin-top:44px">Default address</h2>{% if address %}<p>{{ address.full_name }}<br>{{ address.address }}<br>{{ address.area }}, {{ address.district }}<br>{{ address.phone }}</p>{% else %}<p><a class="link" href="{% url 'accounts:address_new' %}">Add a delivery address</a></p>{% endif %}{% endblock %}
