@@ -102,3 +102,48 @@ class LoadPreviewTests(LedgerTestCase):
         self.assertGreater(Product.objects.filter(sku__startswith="DEMO-").count(), 50)
         self.assertFalse(User.objects.exists())
         self.assertFalse(Order.objects.exists())
+
+
+class CustomDomainTests(LedgerTestCase):
+    def test_settings_add_the_domains_and_keep_the_render_address(self):
+        import importlib
+
+        import config.settings as conf
+        with patch.dict(os.environ, {"RENDER_EXTERNAL_HOSTNAME": "fashion-store-preview-7myr.onrender.com",
+                                     "CUSTOM_DOMAINS": "avenzonet.com, WWW.avenzonet.com", "SITE_URL": "",
+                                     "ALLOWED_HOSTS": ""}):
+            fresh = importlib.reload(conf)
+            self.assertEqual(fresh.ALLOWED_HOSTS, ["localhost", "127.0.0.1", "fashion-store-preview-7myr.onrender.com",
+                                                   "avenzonet.com", "www.avenzonet.com"])
+            self.assertEqual(fresh.CSRF_TRUSTED_ORIGINS, ["https://fashion-store-preview-7myr.onrender.com",
+                                                          "https://avenzonet.com", "https://www.avenzonet.com"])
+            self.assertEqual(fresh.SITE_URL, "https://fashion-store-preview-7myr.onrender.com")  # unchanged
+            self.assertTrue(fresh.SESSION_COOKIE_SECURE and fresh.CSRF_COOKIE_SECURE and fresh.SECURE_SSL_REDIRECT)
+        importlib.reload(conf)
+
+    @override_settings(
+        ALLOWED_HOSTS=["fashion-store-preview-7myr.onrender.com", "avenzonet.com", "www.avenzonet.com"],
+        CSRF_TRUSTED_ORIGINS=["https://fashion-store-preview-7myr.onrender.com", "https://avenzonet.com",
+                              "https://www.avenzonet.com"],
+        SECURE_SSL_REDIRECT=True, SESSION_COOKIE_SECURE=True, CSRF_COOKIE_SECURE=True,
+        SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"))
+    def test_sign_in_works_on_every_address_and_forged_forms_are_refused(self):
+        import re
+
+        from django.test import Client
+        User.objects.create_user("buyer@example.com", "a-Long-pass-2026")
+        https = {"HTTP_X_FORWARDED_PROTO": "https"}
+        for host in ("avenzonet.com", "www.avenzonet.com", "fashion-store-preview-7myr.onrender.com"):
+            client = Client(enforce_csrf_checks=True)
+            page = client.get("/account/login/", HTTP_HOST=host, **https)
+            self.assertEqual(page.status_code, 200, host)
+            token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', page.content.decode()).group(1)
+            data = {"csrfmiddlewaretoken": token, "username": "buyer@example.com", "password": "a-Long-pass-2026"}
+            forged = client.post("/account/login/", data, HTTP_HOST=host, HTTP_ORIGIN="https://evil.example", **https)
+            self.assertEqual(forged.status_code, 403, host)
+            ok = client.post("/account/login/", data, HTTP_HOST=host, HTTP_ORIGIN=f"https://{host}", **https)
+            self.assertEqual(ok.status_code, 302, host)
+            self.assertIn("_auth_user_id", client.session)
+        plain = Client().get("/account/login/", HTTP_HOST="avenzonet.com")
+        self.assertEqual((plain.status_code, plain["Location"]), (301, "https://avenzonet.com/account/login/"))
+        self.assertEqual(Client().get("/", HTTP_HOST="evil.example", **https).status_code, 400)

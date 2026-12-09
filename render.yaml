@@ -35,6 +35,8 @@ services:
         value: "False"
       - key: PREVIEW_MODE        # banner on every page; orders, payments, couriers and SMS switched off
         value: "True"
+      - key: CUSTOM_DOMAINS      # your own domain, connected under the service's Settings > Custom Domains
+        value: avenzonet.com,www.avenzonet.com
       - key: TRUSTED_PROXY_COUNT # Render's proxy adds the visitor's address and the https flag
         value: "1"
       - key: SERVE_MEDIA         # photos are served by Django (there is no Nginx on Render)

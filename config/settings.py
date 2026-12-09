@@ -30,11 +30,16 @@ ALLOWED_HOSTS = [h.strip() for h in env("ALLOWED_HOSTS", "localhost,127.0.0.1").
 RENDER_HOST = env("RENDER_EXTERNAL_HOSTNAME")
 if RENDER_HOST and RENDER_HOST not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(RENDER_HOST)
+# Your own domain(s) connected to the host, for example CUSTOM_DOMAINS=avenzonet.com,www.avenzonet.com.
+# Added to the hosts above (which keep working) and trusted for HTTPS form posts such as sign-in.
+CUSTOM_DOMAINS = [h.strip().lower() for h in env("CUSTOM_DOMAINS").split(",") if h.strip()]
+ALLOWED_HOSTS += [h for h in CUSTOM_DOMAINS if h not in ALLOWED_HOSTS]
 SITE_URL = env("SITE_URL", f"https://{RENDER_HOST}" if RENDER_HOST else "http://127.0.0.1:8000").rstrip("/")
 # Preview website (for showing the shop to people): a banner on every page, no orders or payments, hidden from
 # search engines. Off unless PREVIEW_MODE=True.
 PREVIEW_MODE = env_bool("PREVIEW_MODE", False)
-CSRF_TRUSTED_ORIGINS = [SITE_URL]
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(
+    [SITE_URL] + [f"https://{h}" for h in ([RENDER_HOST] if RENDER_HOST else []) + CUSTOM_DOMAINS]))
 TRUSTED_PROXY_COUNT = int(env("TRUSTED_PROXY_COUNT", "0"))
 SERVE_MEDIA = DEBUG or env_bool("SERVE_MEDIA", False)
 
