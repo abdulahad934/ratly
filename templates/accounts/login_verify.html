@@ -1,4 +1,4 @@
 {% extends "accounts/auth.html" %}{% block title %}Two-step sign-in | {{ BRAND.name }}{% endblock %}
-{% block auth %}<h1>Enter your code</h1><p class="muted">Open your authenticator app and type the 6-digit code for {{ BRAND.name }}. Lost your phone? Use one of your backup codes.</p>
-<form method="post">{% csrf_token %}<div class="field"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required autofocus></div>{% if error %}<ul class="errorlist"><li>{{ error }}</li></ul>{% endif %}<button class="btn btn--full">Sign in</button></form>
-<p><a class="link" href="{% url 'accounts:login' %}">Start again</a></p>{% endblock %}
+{% block auth %}<div class="auth-card__head"><h1>Enter your code</h1><p>Open your authenticator app and type the 6-digit code for {{ BRAND.name }}. Lost your phone? Use one of your backup codes.</p></div>
+<form method="post" class="auth-form">{% csrf_token %}<div class="field"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required autofocus></div>{% if error %}<ul class="errorlist"><li>{{ error }}</li></ul>{% endif %}<button class="btn btn--full auth-submit">Sign in</button></form>
+<p class="auth-switch"><a class="auth-link" href="{% url 'accounts:login' %}">Start again</a></p>{% endblock %}

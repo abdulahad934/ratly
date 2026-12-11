@@ -251,8 +251,9 @@ def _connect(request, sub, email, info):
 @require_POST
 @login_required
 def disconnect(request):
+    from .social import other_sign_in_methods
     user = request.user
-    if not user.has_usable_password():
+    if not other_sign_in_methods(user, "google"):
         messages.error(request, "Set a password first, otherwise you could not sign in any more.")
         return redirect("accounts:password")
     GoogleAccount.objects.filter(user=user).delete()

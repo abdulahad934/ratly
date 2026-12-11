@@ -1,8 +1,11 @@
 {% extends "accounts/base.html" %}{% block account %}<h2>{{ title }}</h2><form method="post" style="max-width:520px">{% csrf_token %}{% include "includes/form.html" %}<button class="btn">Save</button></form>
-<section class="linked" aria-labelledby="google-title"><h3 id="google-title">Google sign-in</h3>
-{% if google %}<div class="linked__row">{% if user.profile.avatar %}<img class="linked__avatar" src="{{ user.profile.avatar.url }}" alt="" width="44" height="44">{% endif %}<p>Connected to <b>{{ google.email }}</b>. You can sign in with "Continue with Google".</p></div>
-{% if has_password %}<form method="post" action="{% url 'accounts:google_disconnect' %}">{% csrf_token %}<button class="btn btn--outline">Disconnect Google</button></form>
-{% else %}<p class="muted">To disconnect Google, first <a class="link" href="{% url 'accounts:password' %}">set a password</a>, so you can still sign in.</p>{% endif %}
-{% elif google_ready %}<p class="muted">Connect your Google account to sign in with one click. We only receive your name, email address and profile picture.</p><div style="max-width:320px">{% include "includes/google_button.html" with mode="connect" next="" label="Connect Google" %}</div>
-{% else %}<p class="muted">Google sign-in is not available yet.</p>{% endif %}
-</section>{% endblock %}
+<section class="linked" aria-labelledby="linked-title"><h3 id="linked-title">Sign-in methods</h3>
+<p class="muted">Connect an account to sign in with one click. We only receive your name, email address and account ID. <a class="link" href="{% url 'accounts:data_deletion' %}">What we keep</a></p>
+<ul class="linked__list">
+<li class="linked__item"><span class="linked__brand">{% include "includes/brand_icon.html" with code="google" %}<span><b>Google</b>{% if google %}<small>Connected: {{ google.email }}</small>{% elif not google_ready %}<small>Not available yet</small>{% endif %}</span></span>
+{% if google %}{% if google_can_disconnect %}<form method="post" action="{% url 'accounts:google_disconnect' %}">{% csrf_token %}<button class="btn btn--outline btn--small">Disconnect Google</button></form>{% else %}<a class="link" href="{% url 'accounts:password' %}">Set a password to disconnect</a>{% endif %}
+{% elif google_ready %}<form method="post" action="{% url 'accounts:google_start' %}">{% csrf_token %}<input type="hidden" name="mode" value="connect"><button class="btn btn--small">Connect Google</button></form>{% endif %}</li>
+{% for p in providers %}<li class="linked__item"><span class="linked__brand">{% include "includes/brand_icon.html" with code=p.code %}<span><b>{{ p.label }}</b>{% if p.account %}<small>Connected{% if p.account.email %}: {{ p.account.email }}{% endif %}</small>{% elif not p.ready %}<small>Not available yet</small>{% endif %}</span></span>
+{% if p.account %}{% if p.can_disconnect %}<form method="post" action="{% url 'accounts:social_disconnect' p.code %}">{% csrf_token %}<button class="btn btn--outline btn--small">Disconnect {{ p.label }}</button></form>{% else %}<a class="link" href="{% url 'accounts:password' %}">Set a password to disconnect</a>{% endif %}
+{% elif p.ready %}<form method="post" action="{% url 'accounts:social_start' p.code %}">{% csrf_token %}<input type="hidden" name="mode" value="connect"><button class="btn btn--small">Connect {{ p.label }}</button></form>{% endif %}</li>{% endfor %}
+</ul></section>{% endblock %}

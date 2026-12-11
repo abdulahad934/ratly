@@ -9,6 +9,12 @@ from .models import CustomerProfile, ShippingAddress, User, normalise_phone
 
 class LoginForm(AuthenticationForm):
     """Email login that slows down password guessing."""
+    remember = forms.BooleanField(label="Remember me", required=False, initial=True)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["username"].widget.attrs.update(autocomplete="email", type="email", placeholder="you@example.com")
+        self.fields["password"].widget.attrs.update(autocomplete="current-password")
 
     def clean(self):
         email = (self.cleaned_data.get("username") or "").strip().lower()
@@ -37,6 +43,15 @@ class RegisterForm(BaseUserCreationForm):
 
     def clean_phone(self):
         return normalise_phone(self.cleaned_data["phone"])
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["email"].widget.attrs.update(autocomplete="email", placeholder="you@example.com")
+        self.fields["first_name"].widget.attrs.update(autocomplete="given-name")
+        self.fields["last_name"].widget.attrs.update(autocomplete="family-name")
+        for name in ("password1", "password2"):
+            if name in self.fields:
+                self.fields[name].widget.attrs.update(autocomplete="new-password")
 
     def save(self, commit=True):
         user = super().save()

@@ -13,7 +13,9 @@ def store(request):
         return {}
     data = site()
     from apps.accounts.google import configured
+    from apps.accounts.social import buttons
     common = {**data, "SITE_URL": settings.SITE_URL, "GOOGLE_READY": configured(),
+              "SOCIAL_BUTTONS": SimpleLazyObject(buttons),
               "PREVIEW_MODE": settings.PREVIEW_MODE}
     if request.path.startswith("/dashboard/"):
         return common

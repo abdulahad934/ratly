@@ -1,5 +1,10 @@
 {% extends "accounts/auth.html" %}{% block title %}Create account | {{ BRAND.name }}{% endblock %}
-{% block auth %}<h1>Create account</h1><p class="muted">Faster checkout, order history and a saved wishlist.</p>
-{% if GOOGLE_READY %}{% include "includes/google_button.html" with mode="customer" next=next label="Sign up with Google" %}<div class="or-divider">or</div>{% endif %}
-<form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">{% include "includes/form.html" %}<button class="btn btn--full">Create account</button></form>
-<p>Already have an account? <a class="link" href="{% url 'accounts:login' %}">Sign in</a></p>{% endblock %}
+{% block auth %}<div class="auth-card__head"><h1>Create your account</h1><p>Faster checkout, order tracking and a saved wishlist.</p></div>
+<form method="post" class="auth-form">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+{% if form.non_field_errors %}<div class="auth-alert" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+<div class="auth-form__pair">{% include "includes/field.html" with field=form.first_name %}{% include "includes/field.html" with field=form.last_name %}</div>
+{% include "includes/field.html" with field=form.email %}{% include "includes/field.html" with field=form.phone %}
+{% include "includes/field.html" with field=form.password1 %}{% include "includes/field.html" with field=form.password2 %}
+<button class="btn btn--full auth-submit">Create account</button></form>
+{% include "includes/social_buttons.html" %}
+<p class="auth-switch">Already have an account? <a class="auth-link" href="{% url 'accounts:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in</a></p>{% endblock %}

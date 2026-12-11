@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth
 from django.urls import path, reverse_lazy
 
-from . import google, views
+from . import google, social, views
 
 app_name = "accounts"
 urlpatterns = [
@@ -20,6 +20,10 @@ urlpatterns = [
     path("google/start/", google.start, name="google_start"),
     path("google/callback/", google.callback, name="google_callback"),
     path("google/disconnect/", google.disconnect, name="google_disconnect"),
+    path("social/<slug:provider>/start/", social.start, name="social_start"),
+    path("social/<slug:provider>/callback/", social.callback, name="social_callback"),
+    path("social/<slug:provider>/disconnect/", social.disconnect, name="social_disconnect"),
+    path("data-deletion/", views.data_deletion, name="data_deletion"),
     path("password-reset/", views.PasswordResetView.as_view(), name="password_reset"),
     path("password-reset/sent/", auth.PasswordResetDoneView.as_view(
         template_name="accounts/password_reset_done.html"), name="password_reset_done"),

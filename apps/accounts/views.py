@@ -41,9 +41,16 @@ class LoginView(auth_views.LoginView):
             # Password was right; the session is not signed in until the authenticator code is checked too.
             self.request.session["pending_2fa"] = {"user": user.pk, "backend": user.backend,
                                                    "next": self.get_success_url(), "until": int(time.time()) + 300,
-                                                   "tries": 0}
+                                                   "tries": 0, "remember": form.cleaned_data.get("remember", True)}
             return redirect("accounts:login_verify")
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        remember(self.request, form.cleaned_data.get("remember"))
+        return response
+
+
+def remember(request, keep):
+    """Ticked "Remember me": stay signed in for SESSION_COOKIE_AGE. Unticked: until the browser is closed."""
+    request.session.set_expiry(None if keep else 0)
 
 
 @ratelimit("login-code", 10, 600)
@@ -64,6 +71,7 @@ def login_verify(request):
             request.session.pop("pending_2fa", None)
             request.login_method = pending.get("method", "")
             login(request, user, backend=pending["backend"])
+            remember(request, pending.get("remember", True))
             return redirect(pending["next"])
         pending["tries"] += 1
         request.session["pending_2fa"] = pending
@@ -123,10 +131,20 @@ def profile(request):
         form.save()
         messages.success(request, "Your details were saved.")
         return redirect("accounts:profile")
-    from . import google
+    from . import google, social
+    linked = {a.provider: a for a in request.user.social_accounts.all()}
+    providers = [{"code": code, "label": p["label"], "account": linked.get(code), "ready": social.configured(code),
+                  "can_disconnect": social.other_sign_in_methods(request.user, code) > 0}
+                 for code, p in social.PROVIDERS.items()]
     return render(request, "accounts/profile.html", {
         "tab": "profile", "form": form, "title": "My details", "google": getattr(request.user, "google", None),
-        "google_ready": google.configured(), "has_password": request.user.has_usable_password()})
+        "google_ready": google.configured(), "has_password": request.user.has_usable_password(),
+        "google_can_disconnect": social.other_sign_in_methods(request.user, "google") > 0, "providers": providers})
+
+
+def data_deletion(request):
+    """Public page explaining how to remove data received from Facebook or LinkedIn (Meta asks for this URL)."""
+    return render(request, "accounts/data_deletion.html")
 
 
 @login_required

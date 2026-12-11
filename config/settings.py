@@ -226,6 +226,12 @@ COURIERS = {
 # Google sign-in (OpenID Connect). Create a "Web application" OAuth client in Google Cloud Console and put the
 # values in .env; with either missing, the Google buttons stay hidden. Only the openid, email and profile scopes are used.
 GOOGLE_OAUTH = {"client_id": env("GOOGLE_CLIENT_ID"), "client_secret": env("GOOGLE_CLIENT_SECRET")}
+# Facebook and LinkedIn sign-in (apps/accounts/social.py). Empty = that button is not shown.
+FACEBOOK_OAUTH = {"client_id": env("FACEBOOK_APP_ID"), "client_secret": env("FACEBOOK_APP_SECRET"),
+                  "version": env("FACEBOOK_GRAPH_VERSION", "v21.0")}
+LINKEDIN_OAUTH = {"client_id": env("LINKEDIN_CLIENT_ID"), "client_secret": env("LINKEDIN_CLIENT_SECRET")}
+# "Remember me" keeps people signed in for SESSION_COOKIE_AGE (Django's default, two weeks); unticked, the
+# sign-in ends when the browser closes.
 
 SMS = {"api_url": env("SMS_API_URL", "https://bulksmsbd.net/api/smsapi"), "api_key": env("SMS_API_KEY"),
        "sender_id": env("SMS_SENDER_ID")}

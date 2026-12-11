@@ -127,3 +127,28 @@ class GoogleAccount(models.Model):
 
     def __str__(self):
         return f"Google {self.email} -> {self.user}"
+
+
+class SocialAccount(models.Model):
+    """A Facebook or LinkedIn identity linked to one shop account (Google keeps its own GoogleAccount table).
+    Matched on the provider's permanent user ID, never on the email address."""
+
+    class Provider(models.TextChoices):
+        FACEBOOK = "facebook", "Facebook"
+        LINKEDIN = "linkedin", "LinkedIn"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="social_accounts")
+    provider = models.CharField(max_length=20, choices=Provider)
+    uid = models.CharField("account ID at the provider", max_length=255)
+    email = models.EmailField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_login_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["provider", "uid"], name="unique_social_identity"),
+            models.UniqueConstraint(fields=["user", "provider"], name="one_social_account_per_provider"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_provider_display()} {self.email} -> {self.user}"
