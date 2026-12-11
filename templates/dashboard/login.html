@@ -23,7 +23,7 @@
       <button class="btn btn--block">Sign in</button>
     </form>
     <p class="auth__links"><a class="link" href="{% url 'accounts:password_reset' %}">Forgot your password?</a> · <a class="link" href="{% url 'core:home' %}">Back to the shop</a></p>
-    {% if GOOGLE_READY %}<p class="muted google-note">Google sign-in works only for staff members a Super Admin has approved.</p>{% else %}<p class="muted google-note">Sign in with Google: pending configuration.</p>{% endif %}{% endblock %}
+    {% if GOOGLE_READY %}<p class="muted google-note">Google sign-in works only for staff members a Super Admin has approved.</p>{% else %}<p class="muted google-note">Sign in with Google: pending configuration.{% if GOOGLE_PROBLEM %} {{ GOOGLE_PROBLEM }}{% endif %}</p>{% endif %}{% endblock %}
   </section>
 </main>
 </body>

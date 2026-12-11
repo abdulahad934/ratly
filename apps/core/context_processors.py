@@ -12,10 +12,13 @@ def store(request):
     if request.path.startswith("/admin/"):
         return {}
     data = site()
-    from apps.accounts.google import configured
+    from apps.accounts.google import configured, problem
     common = {**data, "SITE_URL": settings.SITE_URL, "GOOGLE_READY": configured(),
               "PREVIEW_MODE": settings.PREVIEW_MODE}
     if request.path.startswith("/dashboard/"):
+        # On the staff sign-in page, say what is wrong with half-entered Google settings (never the values).
+        issue = problem()
+        common["GOOGLE_PROBLEM"] = "" if issue.endswith("are not set.") else issue
         return common
     return {
         **common,

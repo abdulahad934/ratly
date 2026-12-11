@@ -14,6 +14,7 @@ How it is kept safe:
 """
 import io
 import logging
+import re
 import secrets
 import time
 from urllib.parse import urlencode, urlparse
@@ -46,19 +47,46 @@ MODES = ("customer", "admin", "connect")
 _clients = {}
 
 
-def configured():
+# A Google OAuth "Web application" Client ID: digits, a dash, letters/digits, then .apps.googleusercontent.com
+CLIENT_ID_FORMAT = re.compile(r"^\d+(-[a-z0-9]+)?\.apps\.googleusercontent\.com$")
+
+
+def credentials():
+    """(client ID, client secret), with stray spaces or quotes from copy-and-paste removed."""
     conf = getattr(settings, "GOOGLE_OAUTH", {}) or {}
-    return bool(conf.get("client_id") and conf.get("client_secret"))
+    clean = lambda value: str(value or "").strip().strip("'\"").strip()  # noqa: E731
+    return clean(conf.get("client_id")), clean(conf.get("client_secret"))
+
+
+def problem():
+    """Why Google sign-in is switched off: "" when it is ready. Never includes the secret."""
+    client_id, secret = credentials()
+    if not client_id and not secret:
+        return "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set."
+    if not client_id:
+        return "GOOGLE_CLIENT_ID is empty."
+    if not secret:
+        return "GOOGLE_CLIENT_SECRET is empty."
+    if not CLIENT_ID_FORMAT.match(client_id):
+        return ("GOOGLE_CLIENT_ID is not a Google OAuth Client ID (it must end in .apps.googleusercontent.com). "
+                "Copy the Client ID of the OAuth client, not the project ID, project number or client name.")
+    if secret == client_id:
+        return "GOOGLE_CLIENT_SECRET holds the Client ID. Paste the Client secret instead."
+    return ""
+
+
+def configured():
+    return not problem()
 
 
 def client():
     """One Authlib client per process (it caches Google's metadata and signing keys)."""
-    conf = settings.GOOGLE_OAUTH
-    key = (conf["client_id"], conf["client_secret"])
+    client_id, secret = credentials()
+    key = (client_id, secret)
     if key not in _clients:
         _clients.clear()
         _clients[key] = OAuth().register(
-            "google", client_id=conf["client_id"], client_secret=conf["client_secret"],
+            "google", client_id=client_id, client_secret=secret,
             server_metadata_url=METADATA_URL,
             client_kwargs={"scope": SCOPES, "code_challenge_method": "S256", "default_timeout": 10})
     return _clients[key]

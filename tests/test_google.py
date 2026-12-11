@@ -23,7 +23,7 @@ from apps.dashboard.models import AdminGoogleAccess, AuditLog, LoginEvent
 
 from .test_admin_panel import LedgerTestCase
 
-CLIENT_ID = "test-client.apps.googleusercontent.com"
+CLIENT_ID = "1234567890-testclient.apps.googleusercontent.com"
 KEY = RSAKey.generate_key(2048, parameters={"kid": "test-key"})
 OTHER_KEY = RSAKey.generate_key(2048, parameters={"kid": "test-key"})  # same kid, wrong key: a forged token
 METADATA = {"issuer": "https://accounts.google.com",
@@ -294,3 +294,47 @@ class AdminGoogleTests(GoogleTestCase):
         admin.force_login(self.admin)
         self.assertContains(admin.get(reverse("dashboard:staff")), "Approved")
         self.assertTrue(Group.objects.filter(name="Super Admin").exists())
+
+
+class GoogleSettingsCheckTests(GoogleTestCase):
+    """Bad settings switch Google off with a clear reason instead of sending people to Google's error page."""
+
+    def test_wrong_or_half_entered_settings_are_explained_not_used(self):
+        from apps.accounts import google
+        cases = {
+            ("my-project-123", "GOCSPX-x"): "not a Google OAuth Client ID",
+            (CLIENT_ID, ""): "GOOGLE_CLIENT_SECRET is empty",
+            ("", "GOCSPX-x"): "GOOGLE_CLIENT_ID is empty",
+            (CLIENT_ID, CLIENT_ID): "holds the Client ID",
+        }
+        for (cid, secret), text in cases.items():
+            with self.settings(GOOGLE_OAUTH={"client_id": cid, "client_secret": secret}):
+                self.assertIn(text, google.problem())
+                self.assertFalse(google.configured())
+                page = self.client.get(reverse("dashboard:login"))
+                self.assertContains(page, text)
+                self.assertNotContains(page, 'class="gsi"')
+                self.assertNotContains(self.client.get(reverse("accounts:login")), 'class="gsi"')
+        # Quotes or spaces pasted around the values are removed, not sent to Google.
+        with self.settings(GOOGLE_OAUTH={"client_id": f' "{CLIENT_ID}" ', "client_secret": " 'test-secret' "}):
+            self.assertEqual(google.credentials(), (CLIENT_ID, "test-secret"))
+            self.assertTrue(google.configured())
+
+    def test_checker_command_reports_googles_answer_without_the_secret(self):
+        from io import StringIO
+        from unittest.mock import MagicMock, patch
+        from django.core.management import CommandError, call_command
+        error = MagicMock(status_code=302, text="", headers={
+            "Location": "https://accounts.google.com/signin/oauth/error?authError=Cg5pbnZhbGlkX2NsaWVudA%3D%3D"})
+        out = StringIO()
+        with patch("apps.accounts.management.commands.check_google_oauth.requests.get", return_value=error):
+            with self.assertRaises(CommandError):
+                call_command("check_google_oauth", url=["https://shop.example"], stdout=out)
+        self.assertIn("https://shop.example/account/google/callback/", out.getvalue())
+        self.assertIn("invalid_client", out.getvalue())
+        self.assertNotIn("test-secret", out.getvalue())
+        fine = MagicMock(status_code=302, text="", headers={"Location": "https://accounts.google.com/v3/signin/x"})
+        out = StringIO()
+        with patch("apps.accounts.management.commands.check_google_oauth.requests.get", return_value=fine):
+            call_command("check_google_oauth", url=["https://shop.example"], stdout=out)
+        self.assertIn("accepts this Client ID", out.getvalue())
