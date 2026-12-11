@@ -167,24 +167,85 @@
   }
   tabs.forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
 
-  const hero = $("[data-hero]"), slides = $$(".slide");
-  if (hero && slides.length > 1) {
-    let current = 0, timer = null;
-    const pause = $("[data-pause]", hero);
+  /* ---------- Hero slideshow: wipe between slides; the progress bar sets the pace ---------- */
+  const hero = $("[data-hero]");
+  const slides = hero ? $$(".slide", hero) : [];
+  if (slides.length > 1) {
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    const progress = $("[data-hero-progress]", hero), index = $("[data-hero-index]", hero), pause = $("[data-pause]", hero);
+    let current = 0, leaveTimer = null, playing = false;
+    $("[data-hero-bar]", hero).hidden = false;
+    // The other photos load only after the page itself has finished loading.
+    const wake = () => slides.forEach((s) => s.classList.add("is-ready"));
+    if (document.readyState === "complete") wake(); else window.addEventListener("load", wake, { once: true });
+    const restart = () => { progress.style.animation = "none"; void progress.offsetWidth; progress.style.animation = ""; };
     const go = (step) => {
-      slides[current].classList.remove("is-active");
-      current = (current + step + slides.length) % slides.length;
-      slides[current].classList.add("is-active");
+      const next = (current + step + slides.length) % slides.length;
+      if (next === current) return;
+      wake();
+      clearTimeout(leaveTimer);
+      slides.forEach((s) => s.classList.remove("is-leaving"));
+      hero.dataset.dir = step < 0 ? "-1" : "1";
+      void slides[next].offsetWidth; // start the wipe from the correct side
+      const old = slides[current];
+      old.classList.replace("is-active", "is-leaving");
+      old.setAttribute("aria-hidden", "true");
+      old.inert = true;
+      slides[next].classList.add("is-active");
+      slides[next].removeAttribute("aria-hidden");
+      slides[next].inert = false;
+      current = next;
+      index.textContent = String(next + 1).padStart(2, "0");
+      leaveTimer = setTimeout(() => old.classList.remove("is-leaving"), 1300);
+      restart();
     };
-    const play = (on) => {
-      clearInterval(timer);
-      timer = on ? setInterval(() => go(1), 6500) : null;
-      pause.textContent = on ? "Pause" : "Play";
+    const play = (on, first = false) => {
+      playing = on;
+      hero.classList.toggle("is-playing", on);
+      pause.setAttribute("aria-pressed", String(!on));
+      pause.setAttribute("aria-label", on ? "Pause slideshow" : "Play slideshow");
+      if (!first) restart();
     };
-    $$("[data-slide]", hero).forEach((b) => b.addEventListener("click", () => { go(Number(b.dataset.slide)); play(false); }));
-    pause.addEventListener("click", () => play(!timer));
-    play(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+    progress.addEventListener("animationend", () => { if (playing) go(1); });
+    $$("[data-slide]", hero).forEach((b) => b.addEventListener("click", () => go(Number(b.dataset.slide))));
+    pause.addEventListener("click", () => play(!playing));
+    // Swipe on touch screens
+    let touchX = null;
+    hero.addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+    hero.addEventListener("touchend", (e) => {
+      if (touchX === null) return;
+      const dx = e.changedTouches[0].clientX - touchX;
+      touchX = null;
+      if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    // No movement while the slideshow is off screen
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(([entry]) => hero.classList.toggle("is-offscreen", !entry.isIntersecting)).observe(hero);
+    }
+    pause.hidden = calm.matches;
+    play(!calm.matches, true);
   }
+
+  /* ---------- Sideways rows: drag with the mouse (touch screens scroll natively) ---------- */
+  $$(".rail").forEach((rail) => {
+    let id = null, startX = 0, startLeft = 0, moved = false;
+    rail.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      id = e.pointerId; startX = e.clientX; startLeft = rail.scrollLeft; moved = false;
+    });
+    rail.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - startX;
+      if (!moved && Math.abs(dx) > 6) { moved = true; rail.classList.add("is-dragging"); rail.setPointerCapture(id); }
+      if (moved) rail.scrollLeft = startLeft - dx;
+    });
+    const end = (e) => { if (e.pointerId === id) { id = null; rail.classList.remove("is-dragging"); } };
+    rail.addEventListener("pointerup", end);
+    rail.addEventListener("pointercancel", end);
+    // A drag is not a click on the card underneath.
+    rail.addEventListener("click", (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+    rail.addEventListener("dragstart", (e) => e.preventDefault());
+  });
 
   /* ---------- Sideways rows ---------- */
   $$("[data-rail]").forEach((box) => {
@@ -198,7 +259,7 @@
       rail.scrollBy({ left: Number(b.dataset.scroll) * rail.clientWidth * 0.8, behavior: calm ? "auto" : "smooth" })));
     rail.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
-    update();
+    requestAnimationFrame(update);
   });
 
   /* ---------- Announcements: moving line with a pause button ---------- */
@@ -219,8 +280,8 @@
     news.addEventListener("focusout", () => news.classList.remove("is-focused"));
     calmMotion.addEventListener("change", sync);
     sync();
-    pace();
-    document.fonts && document.fonts.ready.then(pace);
+    requestAnimationFrame(pace);
+    document.fonts && document.fonts.ready.then(() => requestAnimationFrame(pace));
   }
 
   /* ---------- Header: slimmer with a shadow once scrolled; on phones it hides while scrolling down ---------- */
@@ -242,8 +303,7 @@
     window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
     header.addEventListener("focusin", () => header.classList.remove("is-hidden"));
     window.addEventListener("resize", () => { measure(); update(); }, { passive: true });
-    measure();
-    update();
+    requestAnimationFrame(() => { measure(); update(); });
   }
 
   /* ---------- Mega menu: Escape closes it ---------- */

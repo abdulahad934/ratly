@@ -2,87 +2,117 @@
 {% block title %}{% if BRAND.seo_title %}{{ BRAND.seo_title }}{% else %}{{ BRAND.name }} | {{ BRAND.slogan }}{% endif %}{% endblock %}
 {% block description %}{{ BRAND.seo_description|default:BRAND.description }}{% endblock %}
 {% block content %}
+<div class="home">
 {% if slides %}
-<section class="hero" data-hero aria-label="Seasonal collections">
+<section class="hero" data-hero aria-roledescription="carousel" aria-label="Seasonal collections">
   <div class="hero__slides">
   {% for s in slides %}
-    <div class="slide slide--{{ s.text_tone }}{% if forloop.first %} is-active{% endif %}">
-      <img src="{{ s.image.url }}" alt=""{% if not forloop.first %} loading="lazy"{% else %} fetchpriority="high"{% endif %}>
-      <div class="wrap"><div class="slide__text">
-        {% if s.eyebrow %}<p class="eyebrow">{{ s.eyebrow }}</p>{% endif %}
-        {% if forloop.first %}<h1>{{ s.title }}</h1>{% else %}<h2>{{ s.title }}</h2>{% endif %}
-        <p>{{ s.subtitle }}</p>
-        <a class="btn" href="{{ s.link }}">{{ s.button_text }}</a>
-      </div></div>
+    <div class="slide slide--{{ s.text_tone }}{% if forloop.first %} is-active{% endif %}" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter }} of {{ slides|length }}"{% if not forloop.first %} aria-hidden="true" inert{% endif %}>
+      <div class="slide__media"><img src="{{ s.image|thumb:1600 }}" srcset="{{ s.image|thumb:800 }} 800w, {{ s.image|thumb:1200 }} 1200w, {{ s.image|thumb:1600 }} 1600w, {{ s.image.url }} 2200w" sizes="(max-width: 860px) 156vw, calc(100vw - 32px)" alt=""{% if forloop.first %} fetchpriority="high"{% else %} loading="lazy"{% endif %}></div>
+      <div class="slide__body">
+        <div class="slide__text">
+          {% if s.eyebrow %}<p class="eyebrow">{{ s.eyebrow }}</p>{% endif %}
+          {% if forloop.first %}<h1 class="slide__title">{% else %}<h2 class="slide__title">{% endif %}{% for w in s.title.split %}<span class="w"><span style="--i:{{ forloop.counter0 }}">{{ w }}</span></span> {% endfor %}{% if forloop.first %}</h1>{% else %}</h2>{% endif %}
+          {% if s.subtitle %}<p class="slide__sub">{{ s.subtitle }}</p>{% endif %}
+        </div>
+        <a class="cta-round" href="{{ s.link }}" data-magnetic><span>{{ s.button_text }}</span>{% icon "arrow-up-right" 22 %}</a>
+      </div>
     </div>
   {% endfor %}
   </div>
-  {% if slides|length > 1 %}<div class="hero__controls"><button class="pause" data-pause>Pause</button><button data-slide="-1" aria-label="Previous slide">{% icon "chevron-left" 22 %}</button><button data-slide="1" aria-label="Next slide">{% icon "chevron-right" 22 %}</button></div>{% endif %}
+  {% if slides|length > 1 %}
+  <div class="hero__bar" data-hero-bar hidden>
+    <p class="hero__count" aria-hidden="true"><span data-hero-index>01</span> <i>/</i> {{ slides|length|stringformat:"02d" }}</p>
+    <div class="hero__progress" aria-hidden="true"><span data-hero-progress></span></div>
+    <div class="hero__buttons">
+      <button type="button" class="pause" data-pause aria-pressed="false" aria-label="Pause slideshow">{% icon "pause" 18 %}{% icon "play" 18 %}</button>
+      <button type="button" data-slide="-1" aria-label="Previous slide">{% icon "arrow-left" 20 %}</button>
+      <button type="button" data-slide="1" aria-label="Next slide">{% icon "arrow-right" 20 %}</button>
+    </div>
+  </div>
+  {% endif %}
 </section>
 {% endif %}
 
-<section class="benefits" aria-label="Why shop with us"><ul class="wrap">
-  <li>{% icon "truck" 27 %}<div><b>Fast delivery across Bangladesh</b><span>{{ DELIVERY.inside_dhaka_days }} inside Dhaka</span></div></li>
-  <li>{% icon "shield-check" 27 %}<div><b>Secure payment</b><span>COD, bKash and Nagad</span></div></li>
-  <li>{% icon "rotate-ccw" 27 %}<div><b>Easy returns</b><span>Within {{ RETURN_DAYS }} days</span></div></li>
-  <li>{% icon "headphones" 27 %}<div><b>Customer support</b><span>{{ CONTACT.hours }}</span></div></li>
+<section class="benefits" aria-label="Why shop with us"><ul>
+  <li>{% icon "truck" 26 %}<div><b>Fast delivery across Bangladesh</b><span>{{ DELIVERY.inside_dhaka_days }} inside Dhaka</span></div></li>
+  <li>{% icon "shield-check" 26 %}<div><b>Secure payment</b><span>COD, bKash and Nagad</span></div></li>
+  <li>{% icon "rotate-ccw" 26 %}<div><b>Easy returns</b><span>Within {{ RETURN_DAYS }} days</span></div></li>
+  <li>{% icon "headphones" 26 %}<div><b>Customer support</b><span>{{ CONTACT.hours }}</span></div></li>
 </ul></section>
 
+{% include "includes/band.html" %}
+
 {% if trending %}
-<section class="section"><div class="wrap" data-rail>
-  <div class="head"><h2>Trending categories</h2><div class="head__side">{% include "includes/arrows.html" %}</div></div>
-  <div class="rail">{% for c in trending %}<a class="tile trend" href="{{ c.get_absolute_url }}"><img src="{{ c.image|thumb:700 }}" alt="" loading="lazy"><span>{{ c.name }}</span></a>{% endfor %}</div>
+<section class="block" aria-labelledby="trending-title"><div data-rail>
+  <div class="head" data-reveal><div><p class="eyebrow">Shop by category</p><h2 id="trending-title">Trending categories</h2></div><div class="head__side">{% include "includes/arrows.html" %}</div></div>
+  <div class="rail rail--cats" data-stagger data-lenis-prevent-horizontal>{% for c in trending %}<a class="cat-card" href="{{ c.get_absolute_url }}"><img src="{{ c.image|thumb:700 }}" alt="" loading="lazy" draggable="false"><span class="cat-card__label"><span>{{ c.name }}</span>{% icon "arrow-up-right" 20 %}</span></a>{% endfor %}</div>
 </div></section>
 {% endif %}
 
 {% if new_arrivals %}
-<section class="section section--beige"><div class="wrap" data-rail>
-  <div class="head"><h2>New arrivals</h2>
+<section class="block" aria-labelledby="new-title"><div data-rail>
+  <div class="head" data-reveal><div><p class="eyebrow">Just landed</p><h2 id="new-title">New arrivals</h2></div>
     <div class="tabs" role="group" aria-label="Filter new arrivals"><button data-tab="" aria-pressed="true">All</button>{% for c in nav_categories %}<button data-tab="{{ c.slug }}" aria-pressed="false">{{ c.label }}</button>{% endfor %}</div>
     <div class="head__side"><a class="link" href="{% url 'catalog:new' %}">See all</a>{% include "includes/arrows.html" %}</div>
   </div>
-  <div class="rail" data-tabbed>{% for product in new_arrivals %}{% include "includes/card.html" with limit=12 counter=forloop.counter %}{% endfor %}</div>
+  <div class="rail" data-tabbed data-stagger data-lenis-prevent-horizontal>{% for product in new_arrivals %}{% include "includes/card.html" with limit=12 counter=forloop.counter %}{% endfor %}</div>
 </div></section>
 {% endif %}
 
-{% if panels %}<section class="panels" aria-label="Seasonal stories">{% for b in panels %}<a class="panel-tile panel-tile--{{ b.text_tone }}" href="{{ b.link }}"><img src="{{ b.image|thumb:1400 }}" alt="" loading="lazy"><div>{% if b.eyebrow %}<span>{{ b.eyebrow }}</span>{% endif %}<h2>{{ b.title }}</h2><span class="btn btn--light">{{ b.button_text }}</span></div></a>{% endfor %}</section>{% endif %}
+{% if panels %}<section class="split" aria-label="Seasonal stories">{% for b in panels %}
+  <a class="split__item split__item--{{ b.text_tone }}" href="{{ b.link }}" data-clip>
+    <span class="split__media"><img src="{{ b.image|thumb:1400 }}" srcset="{{ b.image|thumb:700 }} 700w, {{ b.image|thumb:1000 }} 1000w, {{ b.image|thumb:1400 }} 1400w" sizes="(max-width: 860px) 100vw, 50vw" alt="" loading="lazy" data-parallax></span>
+    <span class="split__text">
+      {% if b.eyebrow %}<span class="eyebrow">{{ b.eyebrow }}</span>{% endif %}
+      <h2 class="split__title"><span class="sr-only">{{ b.title }}</span><span aria-hidden="true" data-chars>{% for w in b.title.split %}<span class="word" style="--w:{{ forloop.counter0 }}">{% for ch in w %}<span class="ch" style="--c:{{ forloop.counter0 }}">{{ ch }}</span>{% endfor %}</span> {% endfor %}</span></h2>
+      <span class="btn btn--light">{{ b.button_text }} {% icon "arrow-right" 18 %}</span>
+    </span>
+  </a>{% endfor %}
+</section>{% endif %}
 
 {% if popular %}
-<section class="section"><div class="wrap" data-rail>
-  <div class="head"><h2>Popular products</h2><div class="head__side"><a class="link" href="{% url 'catalog:popular' %}">See all</a>{% include "includes/arrows.html" %}</div></div>
-  <div class="rail">{% for product in popular %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+<section class="block block--green" aria-labelledby="popular-title"><div data-rail>
+  <div class="head" data-reveal><div><p class="eyebrow">Loved this week</p><h2 id="popular-title">Popular products</h2></div><div class="head__side"><a class="link" href="{% url 'catalog:popular' %}">See all</a>{% include "includes/arrows.html" %}</div></div>
+  <div class="rail" data-stagger data-lenis-prevent-horizontal>{% for product in popular %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
 </div></section>
 {% endif %}
 
 {% if on_sale %}
-<section class="saleband"><div class="wrap" data-rail>
-  <div class="head"><h2>The sale</h2><div class="head__side"><a class="link" href="{% url 'catalog:sale' %}">See all offers</a>{% include "includes/arrows.html" %}</div></div>
-  <div class="rail">{% for product in on_sale %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
-</div></section>
+<section class="block block--gold saleband" aria-labelledby="sale-title" data-sale>
+  <div class="saleband__ghost" aria-hidden="true"><div class="saleband__track">{% for i in "123456" %}<span data-word="Sale"></span>{% endfor %}</div></div>
+  <div data-rail>
+    <div class="head" data-reveal><div><p class="eyebrow">Limited time</p><h2 id="sale-title">The sale</h2></div><div class="head__side"><a class="link" href="{% url 'catalog:sale' %}">See all offers</a>{% include "includes/arrows.html" %}</div></div>
+    <div class="rail" data-stagger data-lenis-prevent-horizontal>{% for product in on_sale %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+  </div>
+</section>
 {% endif %}
 
 {% if best_sellers %}
-<section class="section"><div class="wrap">
-  <div class="head"><h2>Best sellers</h2><a class="link" href="{% url 'catalog:best' %}">See all</a></div>
-  <div class="grid">{% for product in best_sellers %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
-</div></section>
+<section class="block" aria-labelledby="best-title">
+  <div class="head" data-reveal><div><p class="eyebrow">Customer favourites</p><h2 id="best-title">Best sellers</h2></div><a class="link" href="{% url 'catalog:best' %}">See all</a></div>
+  <div class="grid" data-stagger>{% for product in best_sellers %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+</section>
 {% endif %}
 
 {% if promo %}
-<section class="promo promo--{{ promo.text_tone }}"><img src="{{ promo.image.url }}" alt="" loading="lazy"><div class="wrap"><div><h2>{{ promo.title }}</h2><p>{{ promo.subtitle }}</p><a class="btn" href="{{ promo.link }}">{{ promo.button_text }}</a></div></div></section>
+<section class="promo promo--{{ promo.text_tone }}" data-clip><span class="promo__media"><img src="{{ promo.image|thumb:1600 }}" srcset="{{ promo.image|thumb:800 }} 800w, {{ promo.image|thumb:1200 }} 1200w, {{ promo.image|thumb:1600 }} 1600w, {{ promo.image.url }} 2200w" sizes="(max-width: 860px) 100vw, calc(100vw - 32px)" alt="" loading="lazy" data-parallax></span><div class="promo__text" data-reveal><h2>{{ promo.title }}</h2><p>{{ promo.subtitle }}</p><a class="btn" href="{{ promo.link }}">{{ promo.button_text }}</a></div></section>
 {% endif %}
 
 {% if collections %}
-<section class="section"><div class="wrap">
-  <div class="head"><h2>Shop the collections</h2></div>
-  <div class="collections">{% for c in collections %}<a class="tile" href="{{ c.get_absolute_url }}"><img src="{{ c.image|thumb:1000 }}" alt="" loading="lazy"><div class="tile__text"><h3>{{ c.name }}</h3><span>{{ c.description }} {% icon "arrow-right" 18 %}</span></div></a>{% endfor %}</div>
-</div></section>
+<section class="pin" aria-labelledby="collections-title" data-pin>
+  <div class="pin__inner">
+    <div class="pin__intro" data-reveal><p class="eyebrow">Curated edits</p><h2 id="collections-title">Shop the collections</h2><p>{{ collections|length }} edits, picked for the season.</p></div>
+    <div class="pin__window"><div class="pin__track" data-pin-track>{% for c in collections %}<a class="pin__card" href="{{ c.get_absolute_url }}"><img src="{{ c.image|thumb:1000 }}" srcset="{{ c.image|thumb:700 }} 700w, {{ c.image|thumb:1000 }} 1000w" sizes="(max-width: 860px) 100vw, 40vw" alt="" loading="lazy" draggable="false"><span class="pin__text"><span class="pin__num" aria-hidden="true">{{ forloop.counter|stringformat:"02d" }}</span><h3>{{ c.name }}</h3>{% if c.description %}<span>{{ c.description }}</span>{% endif %}<span class="pin__go">Explore {% icon "arrow-right" 18 %}</span></span></a>{% endfor %}</div></div>
+  </div>
+</section>
 {% endif %}
 
-<section class="section section--beige"><div class="wrap news">
-  <div><h2>First to know</h2><p>New collections and private sales, sent to your inbox.</p></div>
-  <form method="post" action="{% url 'core:newsletter' %}">{% csrf_token %}<input type="email" name="email" placeholder="Your email address" aria-label="Email address" required autocomplete="email"><button class="btn">Subscribe</button></form>
-</div></section>
+<section class="block block--green news" aria-labelledby="news-title">
+  <div data-reveal><p class="eyebrow">Newsletter</p><h2 id="news-title">First to know</h2><p>New collections and private sales, sent to your inbox.</p></div>
+  <form method="post" action="{% url 'core:newsletter' %}" data-reveal>{% csrf_token %}<input type="email" name="email" placeholder="Your email address" aria-label="Email address" required autocomplete="email"><button class="btn btn--light">Subscribe</button></form>
+</section>
 
-{% if gallery %}<section class="gallery" aria-label="Style gallery">{% for g in gallery %}{% firstof g.link CONTACT.instagram as href %}<{% if href %}a href="{{ href }}"{% else %}div{% endif %} class="tile"><img src="{{ g.image|thumb:700 }}" alt="{{ g.alt_text }}" loading="lazy"></{% if href %}a{% else %}div{% endif %}>{% endfor %}</section>{% endif %}
+{% if gallery %}<section class="gallery" aria-label="Style gallery" data-stagger>{% for g in gallery %}{% firstof g.link CONTACT.instagram as href %}<{% if href %}a href="{{ href }}"{% else %}div{% endif %} class="tile"><img src="{{ g.image|thumb:700 }}" alt="{{ g.alt_text }}" loading="lazy"></{% if href %}a{% else %}div{% endif %}>{% endfor %}</section>{% endif %}
+</div>
 {% endblock %}

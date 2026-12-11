@@ -16,9 +16,10 @@
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/shop.css' %}">
   <script src="{% static 'js/shop.js' %}" defer></script>
+  <script src="{% static 'js/motion.js' %}" defer></script>
   {% if TRACKING.pixel or TRACKING.ga %}<script src="{% static 'js/tracking.js' %}" defer></script>{% endif %}
 </head>
-<body{% if TRACKING.pixel %} data-pixel="{{ TRACKING.pixel }}"{% endif %}{% if TRACKING.ga %} data-ga="{{ TRACKING.ga }}"{% endif %}>
+<body data-gsap="{% static 'vendor/gsap.min.js' %}" data-scrolltrigger="{% static 'vendor/ScrollTrigger.min.js' %}" data-lenis="{% static 'vendor/lenis.min.js' %}"{% if TRACKING.pixel %} data-pixel="{{ TRACKING.pixel }}"{% endif %}{% if TRACKING.ga %} data-ga="{{ TRACKING.ga }}"{% endif %}>
 {% if PREVIEW_MODE %}<div class="preview-bar" role="note">Preview website: for viewing only. Orders and payments are switched off.</div>{% endif %}
 <a class="skip" href="#main">Skip to content</a>
 {% include "includes/header.html" %}
