@@ -76,6 +76,28 @@ class AdminFromEnvTests(LedgerTestCase):
         owner.refresh_from_db()
         self.assertTrue(owner.check_password("a-Long-preview-pass-2026"))  # unchanged
 
+    def test_existing_account_gets_full_access_back_and_password_only_on_request(self):
+        customer = User.objects.create_user("bystander@example.com", "Cust0mer-pass!")
+        owner = User.objects.create_user("owner@example.com", "Old-owner-pass-1", is_active=False)
+        env = {"PREVIEW_ADMIN_EMAIL": "OWNER@example.com", "PREVIEW_ADMIN_PASSWORD": "New-owner-pass-2026"}
+        with patch.dict(os.environ, env):
+            call_command("ensure_admin_from_env", verbosity=0)
+        owner.refresh_from_db()
+        self.assertTrue(owner.is_active and owner.is_staff and owner.is_superuser)
+        self.assertIn("Super Admin", owner.groups.values_list("name", flat=True))
+        self.assertTrue(owner.check_password("Old-owner-pass-1"))  # no reset asked for
+        with patch.dict(os.environ, {**env, "PREVIEW_ADMIN_RESET_PASSWORD": "true"}):
+            call_command("ensure_admin_from_env", verbosity=0)
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("New-owner-pass-2026"))
+        customer.refresh_from_db()
+        self.assertFalse(customer.is_staff or customer.is_superuser)  # nobody else touched
+        self.assertTrue(customer.check_password("Cust0mer-pass!"))
+        response = self.client.post(reverse("dashboard:login"), {"username": "owner@example.com",
+                                                                 "password": "New-owner-pass-2026"})
+        self.assertRedirects(response, reverse("dashboard:overview"), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("dashboard:overview")).status_code, 200)
+
     def test_weak_password_is_refused(self):
         with patch.dict(os.environ, {"PREVIEW_ADMIN_EMAIL": "o@example.com", "PREVIEW_ADMIN_PASSWORD": "12345"}):
             with self.assertRaises(CommandError):
