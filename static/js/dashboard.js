@@ -93,6 +93,13 @@
     });
   }, true);
 
+  // ---- Full screen ----
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest("[data-fullscreen]")) return;
+    if (document.fullscreenElement) { if (document.exitFullscreen) document.exitFullscreen(); }
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {});
+  });
+
   // ---- Search palette (Ctrl+K or /) ----
   var palette = $("#search");
   function openSearch() {
@@ -243,8 +250,16 @@
       tip.hidden = false;
       tip.innerHTML = "";
       var label = document.createElement("span"); label.textContent = p.label;
-      var value = document.createElement("b"); value.textContent = p.value;
-      tip.appendChild(label); tip.appendChild(value);
+      tip.appendChild(label);
+      if (p.lines) {
+        p.lines.forEach(function (pair) {
+          var row = document.createElement("span"); row.className = "viz__row";
+          var b = document.createElement("b"); b.textContent = pair[1];
+          row.textContent = pair[0] + ": "; row.appendChild(b); tip.appendChild(row);
+        });
+      } else {
+        var value = document.createElement("b"); value.textContent = p.value; tip.appendChild(value);
+      }
       if (p.previous != null) {
         var prev = document.createElement("span"); prev.textContent = "Before: " + p.previous;
         tip.appendChild(prev);

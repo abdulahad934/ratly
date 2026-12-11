@@ -76,6 +76,66 @@ def top_products(start, end, limit=10):
         units=Sum("quantity"), value=Sum(F("unit_price") * F("quantity"))).order_by("-value")[:limit])
 
 
+def top_selling(start, end, limit=3):
+    """Best-selling products by units, with the product itself (photo, SKU, current price) when it still exists."""
+    from apps.catalog.models import Product
+    rows = list(OrderItem.objects.filter(order__in=sales(start, end)).order_by().values("product_id", "name", "sku")
+                .annotate(units=Sum("quantity"), value=Sum(F("unit_price") * F("quantity")))
+                .order_by("-units", "-value")[:limit * 3])
+    merged = {}
+    for r in rows:  # one line per product, even if its name changed since
+        key = r["product_id"] or r["name"]
+        if key in merged:
+            merged[key]["units"] += r["units"]
+            merged[key]["value"] += r["value"]
+        else:
+            merged[key] = dict(r)
+    rows = sorted(merged.values(), key=lambda r: (-r["units"], -r["value"]))[:limit]
+    products = Product.objects.prefetch_related("images").in_bulk([r["product_id"] for r in rows if r["product_id"]])
+    for r in rows:
+        r["product"] = products.get(r["product_id"])
+    return rows
+
+
+ORDER_GROUPS = [  # the five groups on the dashboard's "Orders by status" chart
+    ("delivered", "Delivered", [S.DELIVERED]),
+    ("processing", "Processing", [S.CONFIRMED, S.PROCESSING, S.PACKED, S.SHIPPED]),
+    ("pending", "Pending", [S.PENDING, S.AWAITING_PAYMENT]),
+    ("cancelled", "Cancelled", [S.CANCELLED]),
+    ("returned", "Returned", [S.RETURNED, S.REFUNDED]),
+]
+
+
+def status_groups(counts):
+    """counts: status_counts() of a period."""
+    total = sum(counts.values())
+    rows = []
+    for key, label, statuses in ORDER_GROUPS:
+        n = sum(counts[s] for s in statuses)
+        rows.append({"key": key, "label": label, "count": n, "share": round(n * 100 / total, 1) if total else 0})
+    return {"rows": rows, "total": total}
+
+
+def placed(start, end):
+    """Every order placed in the period, whatever happened to it later."""
+    return Order.objects.filter(**between("created_at", start, end)).count()
+
+
+def returned(start, end):
+    return Order.objects.filter(status__in=[S.RETURNED, S.REFUNDED], **between("created_at", start, end)).count()
+
+
+def daily_visitors(start, end):
+    from apps.marketing.models import DailyVisit
+    found = dict(DailyVisit.objects.filter(day__gte=start, day__lte=end).values_list("day", "visitors"))
+    return [{"day": d, "value": found.get(d, 0)} for d in (start + timedelta(days=i) for i in range((end - start).days + 1))]
+
+
+def new_customers(start, end):
+    from apps.accounts.models import User
+    return User.objects.filter(is_staff=False, **between("date_joined", start, end)).count()
+
+
 def by_method(start, end):
     labels = dict(Order.Method.choices)
     rows = ranked(sales(start, end).order_by().values("payment_method").annotate(

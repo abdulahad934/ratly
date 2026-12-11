@@ -2,17 +2,22 @@
 A widget appears only if the person also has the permission it needs."""
 from .models import DashboardLayout
 
-# key, label, width ("full" or "half"), permission needed (None = any staff member)
+# key, label, width in columns of a 20-column grid, permission needed (None = any staff member)
 WIDGETS = [
-    ("kpis", "Key figures", "full", "dashboard.view_reports"),
-    ("statuses", "Orders by status", "full", "orders.view_order"),
-    ("charts", "Sales and customer charts", "full", "dashboard.view_reports"),
-    ("activity", "Live order activity", "half", "orders.view_order"),
-    ("orders", "Recent orders", "half", "orders.view_order"),
-    ("top", "Best sellers", "half", "dashboard.view_reports"),
-    ("methods", "Payment methods", "half", "dashboard.view_reports"),
-    ("low_stock", "Low stock", "half", "catalog.view_inventory"),
+    ("kpis", "Key figures", 20, "dashboard.view_reports"),
+    ("charts", "Sales & Revenue", 9, "dashboard.view_reports"),
+    ("statuses", "Orders by Status", 6, "orders.view_order"),
+    ("quick", "Quick Actions", 5, None),
+    ("orders", "Recent Orders", 9, "orders.view_order"),
+    ("top", "Top Selling Products", 6, "dashboard.view_reports"),
+    ("low_stock", "Inventory Alert", 5, "catalog.view_inventory"),
+    ("traffic", "Traffic Overview", 5, "dashboard.view_reports"),
+    ("growth", "Customer Growth", 5, "dashboard.view_reports"),
+    ("conversion", "Conversion Rate", 5, "dashboard.view_reports"),
+    ("channels", "Revenue by Channel", 5, "dashboard.view_reports"),
+    ("activity", "Live order activity", 10, "orders.view_order"),
 ]
+HIDDEN_AT_FIRST = {"activity"}  # available from Customise, off until someone turns it on
 KEYS = [w[0] for w in WIDGETS]
 
 
@@ -25,7 +30,7 @@ def layout(user):
     saved = DashboardLayout.objects.filter(user=user).first()
     order = [k for k in (saved.order if saved else []) if k in KEYS]
     order += [k for k in KEYS if k not in order]
-    hidden = set(saved.hidden if saved else [])
+    hidden = set(saved.hidden) if saved else set(HIDDEN_AT_FIRST)
     allowed = {w[0]: w for w in available(user)}
     rows = [{"key": k, "label": allowed[k][1], "on": k not in hidden} for k in order if k in allowed]
     shown = {row["key"]: n for n, row in enumerate(rows) if row["on"]}

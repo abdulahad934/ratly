@@ -79,6 +79,28 @@ def change(value, invert=False):
                        f"{abs(value):g}")
 
 
+@register.simple_tag
+def delta(value, note="", invert=False, unit="%"):
+    """"↑ 18.4% vs previous 30 days". invert=True when a rise is bad news (returns)."""
+    if value is None:
+        return format_html('<span class="delta-line"><span class="trend trend--none">No earlier data to compare</span></span>')
+    good = (value >= 0) != invert if value else True
+    arrow = "↑" if value > 0 else "↓" if value < 0 else "→"
+    sign = "+" if value > 0 else "−" if value < 0 else ""
+    return format_html('<span class="delta-line"><span class="trend trend--{}"><span aria-hidden="true">{}</span> {}{}{}</span>'
+                       ' <span class="trend-note">{}</span></span>', "up" if good else "down", arrow, sign,
+                       f"{float(abs(value)):g}", unit, note)
+
+
+@register.filter
+def num(value):
+    """1248 -> 1,248"""
+    try:
+        return f"{int(value):,}"
+    except (TypeError, ValueError):
+        return value
+
+
 @register.filter
 def short_bdt(value):
     from apps.dashboard.charts import short_money

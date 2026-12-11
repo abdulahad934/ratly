@@ -15,7 +15,7 @@ from apps.core.models import ContactMessage
 from apps.core.site import site
 from apps.orders.models import Order, OrderEvent
 
-from .. import charts, reports, twofactor, widgets
+from .. import charts, nav, reports, twofactor, widgets
 from ..access import staff
 from ..audit import audit
 from ..common import page
@@ -36,33 +36,140 @@ def chosen_range(params):
     return today - timedelta(days=days - 1), today, preset
 
 
+def period_label(preset, start, end):
+    if preset == "custom":
+        return "Custom range"
+    return {"today": "Today", "7": "Last 7 Days", "30": "Last 30 Days", "90": "Last 90 Days",
+            "365": "Last 12 Months"}.get(preset, "Last 30 Days")
+
+
+def buckets(rows, most):
+    """Join days into weeks (or longer runs) so a long period still fits a small chart."""
+    if len(rows) <= most:
+        return [dict(r, label=f"{r['day']:%b} {r['day'].day}") for r in rows]
+    size = -(-len(rows) // most)
+    joined = []
+    for i in range(0, len(rows), size):
+        part = rows[i:i + size]
+        first, last = part[0]["day"], part[-1]["day"]
+        row = {"day": first, "label": f"{first:%b} {first.day}",
+               "tip": f"{first:%b} {first.day} to {last:%b} {last.day}, {last.year}"}
+        for key in ("value", "orders"):
+            if key in part[0]:
+                row[key] = sum(r[key] for r in part)
+        joined.append(row)
+    return joined
+
+
+def share(rows):
+    total = sum(r["value"] for r in rows)
+    for r in rows:
+        r["share"] = round(r["value"] * 100 / total) if total else 0
+    return rows
+
+
 @staff()
 def overview(request):
     start, end, preset = chosen_range(request.GET)
+    days = (end - start).days + 1
+    before_start, before_end = start - timedelta(days=days), start - timedelta(days=1)
     user = request.user
     rows, shown = widgets.layout(user)
-    context = {"start": start, "end": end, "preset": preset, "presets": PRESETS,
-               "greeting": greeting(), "query": request.GET.urlencode(),
+    context = {"start": start, "end": end, "preset": preset, "presets": PRESETS, "days": days,
+               "period": period_label(preset, start, end), "query": request.GET.urlencode(),
+               "vs": "vs yesterday" if days == 1 else f"vs previous {days} days",
+               "sign_ups": "new sign-ups vs yesterday" if days == 1 else f"new sign-ups vs previous {days} days",
                "widget_rows": rows, "shown": shown, "span": widgets.SPAN}
-    # Only the widgets this person shows are calculated.
-    if user.has_perm("dashboard.view_reports"):
-        if shown.keys() & {"kpis", "statuses"}:
-            context["k"] = reports.kpis(start, end)
-        if "methods" in shown:
-            context["methods"] = reports.by_method(start, end)
-        if "top" in shown:
-            context["top"] = reports.top_products(start, end, 8)
-    elif "statuses" in shown:
-        context["statuses"] = reports.status_counts(start, end)
+    reports_ok = user.has_perm("dashboard.view_reports")
+    memo = {}
+
+    def once(key, make):
+        """Widgets share figures, so each one is fetched at most once per page."""
+        if key not in memo:
+            memo[key] = make()
+        return memo[key]
+
+    statuses = lambda: once("statuses", lambda: reports.status_counts(start, end))  # noqa: E731
+    statuses_before = lambda: once("statuses_before", lambda: reports.status_counts(before_start, before_end))  # noqa: E731
+    sales_days = lambda: once("days", lambda: reports.daily(start, end)["rows"])  # noqa: E731
+    visits = lambda: once("visits", lambda: reports.daily_visitors(start, end))  # noqa: E731
+    seen_before = lambda: once("seen_before", lambda: reports.visitors(before_start, before_end))  # noqa: E731
+    joined_before = lambda: once("joined_before", lambda: reports.new_customers(before_start, before_end))  # noqa: E731
+    back = [Order.Status.RETURNED, Order.Status.REFUNDED]
+
+    if reports_ok and shown.keys() & {"kpis", "conversion", "growth"}:
+        context["k"] = k = reports.kpis(start, end)
+        memo["statuses"] = k["statuses"]
+    if reports_ok and "kpis" in shown:
+        placed, placed_before = sum(statuses().values()), sum(statuses_before().values())
+        returns, returns_before = sum(statuses()[s] for s in back), sum(statuses_before()[s] for s in back)
+        context["cards"] = {"orders": placed, "orders_change": reports.change(placed, placed_before),
+                            "returns": returns, "returns_change": reports.change(returns, returns_before),
+                            "joined_change": reports.change(k["new_customers"], joined_before())}
+    if reports_ok and "charts" in shown:
+        sales = buckets(sales_days(), 31)
+        context["sales_chart"] = charts.combo_chart(sales, title="Revenue (line) and orders (bars) in this period")
+        context["sales_total"] = sum(r["value"] for r in sales)
+        context["orders_total"] = sum(r["orders"] for r in sales)
+    if "statuses" in shown:
+        groups = reports.status_groups(statuses())
+        context["status_groups"] = groups
+        context["status_donut"] = charts.donut([(r["count"], r["key"], r["label"]) for r in groups["rows"]],
+                                               label=f"{groups['total']} orders by status", center=f"{groups['total']:,}",
+                                               sub="Orders", size=156)
+    context["top"] = None
+    if "quick" in shown:
+        context["actions"] = quick_tiles(user)
     if "orders" in shown:
         context["orders"] = Order.objects.only("pk", "number", "full_name", "created_at", "status", "total",
-                                               "payment_method", "payment_status")[:8]
+                                               "payment_method", "payment_status")[:5]
+    if reports_ok and "top" in shown:
+        context["top"] = reports.top_selling(start, end, 3)
     if "low_stock" in shown:
         context["low_stock"] = Inventory.objects.filter(
             quantity__lte=F("low_stock_level"), variant__product__status=Product.Status.ACTIVE).select_related(
-            "variant__product", "variant__size", "variant__color").order_by("quantity", "id")[:7]
-    context["status_links"] = [(s, label) for s, label in Order.Status.choices if s != "awaiting_payment"]
+            "variant__product", "variant__size", "variant__color").prefetch_related(
+            "variant__product__images").order_by("quantity", "id")[:3]
+    if reports_ok and "traffic" in shown:
+        seen = sum(r["value"] for r in visits())
+        context["traffic"] = {"total": seen, "change": reports.change(seen, seen_before()),
+                              "chart": charts.spark(buckets(visits(), 31), "area", str, "Visitors per day")}
+    if reports_ok and "growth" in shown:
+        growth = reports.customer_growth(start, end)
+        context["growth"] = {"total": k["customers"], "joined": k["new_customers"],
+                             "change": reports.change(k["new_customers"], joined_before()),
+                             "chart": charts.spark(buckets(growth, 12), "bars", str, "New customer accounts")}
+    if reports_ok and "conversion" in shown:
+        rate, before = k["conversion"], None
+        if seen_before():
+            before = round(k["previous_orders"] * 100 / seen_before(), 2)
+        daily_orders = {r["day"]: r["orders"] for r in sales_days()}
+        rates = [{"day": r["day"], "label": f"{r['day']:%b} {r['day'].day}",
+                  "value": round(daily_orders.get(r["day"], 0) * 100 / r["value"], 2) if r["value"] else 0}
+                 for r in visits()]
+        context["conversion"] = {
+            "rate": rate, "change": round(rate - before, 2) if rate is not None and before is not None else None,
+            "visitors": k["visitors"], "orders": k["orders"],
+            "chart": charts.spark(rates, "line", lambda v: f"{v}%", "Conversion rate per day") if k["visitors"] else ""}
+    if reports_ok and "channels" in shown:
+        methods = share(reports.by_method(start, end))
+        context["channels"] = {"rows": methods, "donut": charts.donut(
+            [(m["value"], m["payment_method"], m["name"]) for m in methods], label="Revenue by payment method",
+            size=96, width=24)}
     return page(request, "dashboard/overview.html", "overview", "Dashboard", context, [])
+
+
+def quick_tiles(user):
+    """The Quick Actions card. A tile shows only if this person may use it; unbuilt ones say so."""
+    from django.urls import reverse
+    tiles = [("Add Product", "plus", "green", "dashboard:product_new", (), "catalog.add_product"),
+             ("Create Order", "shopping-cart", "purple", None, (), None),
+             ("Add Coupon", "tag", "orange", "dashboard:crud_new", ("coupons",), "orders.add_coupon"),
+             ("Manage Users", "users", "blue", "dashboard:staff", (), nav.SUPER),
+             ("Upload Banner", "image", "sky", "dashboard:crud_new", ("banners",), "core.add_banner"),
+             ("Store Settings", "settings", "violet", "dashboard:settings", (), "dashboard.manage_settings")]
+    return [{"label": label, "icon": icon, "tone": tone, "url": reverse(name, args=args) if name else ""}
+            for label, icon, tone, name, args, perm in tiles if name is None or nav.allowed(user, perm)]
 
 
 @require_POST
@@ -127,6 +234,7 @@ def search(request):
                 | Q(profile__phone__icontains=term)).only("pk", "email", "first_name", "last_name")[:6]
             groups.append(("Customers", [(u.get_full_name() or u.email, u.email, f"/dashboard/customers/{u.pk}/")
                                          for u in found]))
+        groups.append(("Pages", [(p["label"], p["group"], p["url"]) for p in nav.pages(user, term)[:6]]))
         groups = [g for g in groups if g[1]]
     return render(request, "dashboard/_search.html", {"groups": groups, "term": term})
 

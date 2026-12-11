@@ -6,14 +6,33 @@ from django.shortcuts import render
 from django.urls import reverse
 
 from .filters import paginate
+from django.core.cache import cache
+
 from .nav import quick_actions, sidebar
+
+
+def initials(user):
+    name = user.get_full_name().split() or [user.email or "?"]
+    return "".join(part[0] for part in name[:2]).upper()
+
+
+def unread_messages(user):
+    if not user.has_perm("core.view_contactmessage"):
+        return 0
+    count = cache.get("nav:unread-messages")
+    if count is None:
+        from apps.core.models import ContactMessage
+        count = ContactMessage.objects.filter(is_handled=False).count()
+        cache.set("nav:unread-messages", count, 30)
+    return count
 
 
 def page(request, template, active, title, context=None, crumbs=None):
     """Render a dashboard page with the sidebar, breadcrumbs and quick actions."""
     context = dict(context or {})
-    context.update(active=active, page_title=title, crumbs=crumbs or [],
-                   nav=sidebar(request.user, active), quick=quick_actions(request.user))
+    user = request.user
+    context.update(active=active, page_title=title, crumbs=crumbs or [], nav=sidebar(user, active),
+                   quick=quick_actions(user), initials=initials(user), unread_messages=unread_messages(user))
     return render(request, template, context)
 
 

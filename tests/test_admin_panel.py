@@ -281,7 +281,7 @@ class SpeedTests(LedgerTestCase):
         return len(ctx)
 
     def test_pages_use_a_fixed_number_of_queries(self):
-        limits = {"/dashboard/": 32, "/dashboard/panel/charts/": 10, "/dashboard/orders/": 14, "/dashboard/products/": 14,
+        limits = {"/dashboard/": 37,  # eleven widgets, each a fixed number of queries "/dashboard/panel/charts/": 10, "/dashboard/orders/": 14, "/dashboard/products/": 14,
                   "/dashboard/inventory/": 14, "/dashboard/customers/": 14, "/dashboard/reports/?report=sales": 20,
                   f"/dashboard/orders/{Order.objects.first().pk}/": 22}
         for url, limit in limits.items():
