@@ -1,6 +1,12 @@
 <div class="topbar"><div class="wrap">
   <span class="methods-text">COD | bKash | Nagad</span>
-  <p class="news-line" data-news>{% for text in ANNOUNCEMENTS %}<span{% if forloop.first %} class="is-active"{% endif %}>{{ text }}</span>{% endfor %}</p>
+  <div class="news-line" data-news>
+    <div class="marquee" data-marquee>
+      <ul class="marquee__track" aria-label="Announcements">{% for text in ANNOUNCEMENTS %}<li>{{ text }}</li>{% endfor %}</ul>
+      <ul class="marquee__track" aria-hidden="true">{% for text in ANNOUNCEMENTS %}<li>{{ text }}</li>{% endfor %}</ul>
+    </div>
+    <button class="marquee__toggle" type="button" data-marquee-toggle aria-pressed="false" aria-label="Pause announcements" hidden>{% icon "pause" 14 %}{% icon "play" 14 %}</button>
+  </div>
   <nav aria-label="Help"><a href="{% url 'orders:track' %}">Track order</a><a href="{% url 'core:contact' %}">Help</a>{% if user.is_staff %}<a href="{% url 'dashboard:overview' %}">Dashboard</a>{% endif %}</nav>
 </div></div>
 <header class="header">

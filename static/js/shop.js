@@ -201,16 +201,49 @@
     update();
   });
 
-  /* ---------- Announcements ---------- */
-  const lines = $$("[data-news] span");
-  if (lines.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    let n = 0;
-    setInterval(() => {
-      if ($("[data-news]").matches(":hover")) return;
-      lines[n].classList.remove("is-active");
-      n = (n + 1) % lines.length;
-      lines[n].classList.add("is-active");
-    }, 4500);
+  /* ---------- Announcements: moving line with a pause button ---------- */
+  const news = $("[data-news]");
+  if (news) {
+    const track = $(".marquee__track", news), toggle = $("[data-marquee-toggle]", news);
+    const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    // About 60 pixels a second, whatever the length of the text.
+    const pace = () => news.style.setProperty("--marquee-time", Math.max(16, track.scrollWidth / 60) + "s");
+    const sync = () => { toggle.hidden = calmMotion.matches; };
+    toggle.addEventListener("click", () => {
+      const paused = news.classList.toggle("is-paused");
+      toggle.setAttribute("aria-pressed", String(paused));
+      toggle.setAttribute("aria-label", paused ? "Play announcements" : "Pause announcements");
+    });
+    // Keyboard users: pause while focus is inside the bar.
+    news.addEventListener("focusin", () => news.classList.add("is-focused"));
+    news.addEventListener("focusout", () => news.classList.remove("is-focused"));
+    calmMotion.addEventListener("change", sync);
+    sync();
+    pace();
+    document.fonts && document.fonts.ready.then(pace);
+  }
+
+  /* ---------- Header: slimmer with a shadow once scrolled; on phones it hides while scrolling down ---------- */
+  const header = $(".header");
+  if (header) {
+    const phone = matchMedia("(max-width: 860px)");
+    let lastY = window.scrollY, ticking = false, start = 0;
+    // Where the header starts to stick: just below the announcement bar (and the preview notice).
+    const measure = () => { const bar = $(".topbar"); start = bar ? bar.getBoundingClientRect().bottom + window.scrollY : 0; };
+    const update = () => {
+      ticking = false;
+      const y = window.scrollY;
+      header.classList.toggle("is-stuck", y > start);
+      const down = y > lastY + 4, up = y < lastY - 4;
+      if (phone.matches && down && y > start + 160 && !header.contains(document.activeElement)) header.classList.add("is-hidden");
+      else if (up || y <= start || !phone.matches) header.classList.remove("is-hidden");
+      if (down || up) lastY = y;
+    };
+    window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+    header.addEventListener("focusin", () => header.classList.remove("is-hidden"));
+    window.addEventListener("resize", () => { measure(); update(); }, { passive: true });
+    measure();
+    update();
   }
 
   /* ---------- Mega menu: Escape closes it ---------- */

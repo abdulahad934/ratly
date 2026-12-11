@@ -34,7 +34,7 @@
     <div><h2>Contact</h2><ul><li>{{ CONTACT.phone }}</li><li><a href="mailto:{{ CONTACT.email }}">{{ CONTACT.email }}</a></li><li>{{ CONTACT.address }}</li><li>{{ CONTACT.hours }}</li>
       {% if CONTACT.facebook %}<li><a href="{{ CONTACT.facebook }}" rel="noopener">Facebook</a></li>{% endif %}{% if CONTACT.instagram %}<li><a href="{{ CONTACT.instagram }}" rel="noopener">Instagram</a></li>{% endif %}{% if CONTACT.youtube %}<li><a href="{{ CONTACT.youtube }}" rel="noopener">YouTube</a></li>{% endif %}{% if CONTACT.tiktok %}<li><a href="{{ CONTACT.tiktok }}" rel="noopener">TikTok</a></li>{% endif %}{% if CONTACT.whatsapp %}<li><a href="{{ CONTACT.whatsapp }}" rel="noopener">WhatsApp</a></li>{% endif %}</ul></div>
   </div>
-  <div class="footer__end"><span>&copy; {% now "Y" %} {{ BRAND.name }}</span><span>Cash on Delivery | bKash | Nagad</span></div>
+  <div class="footer__end"><span>&copy; {% now "Y" %} {{ BRAND.name }}</span><ul class="footer__methods" aria-label="Payment methods"><li>Cash on Delivery</li><li>bKash</li><li>Nagad</li></ul></div>
 </div></footer>
 
 {% include "includes/menu.html" %}
