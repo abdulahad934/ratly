@@ -1,0 +1,30 @@
+{% if slides %}
+<section class="hero" data-hero aria-roledescription="carousel" aria-label="Seasonal collections">
+  <div class="hero__slides">
+  {% for s in slides %}
+    <div class="slide slide--{{ s.text_tone }}{% if forloop.first %} is-active{% endif %}" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter }} of {{ slides|length }}"{% if not forloop.first %} aria-hidden="true" inert{% endif %}>
+      <div class="slide__media"><img src="{{ s.image|thumb:1600 }}" srcset="{{ s.image|thumb:800 }} 800w, {{ s.image|thumb:1200 }} 1200w, {{ s.image|thumb:1600 }} 1600w, {{ s.image.url }} 2200w" sizes="(max-width: 860px) 156vw, calc(100vw - 32px)" alt=""{% if forloop.first %} fetchpriority="high"{% else %} loading="lazy"{% endif %}></div>
+      <div class="slide__body">
+        <div class="slide__text">
+          {% if s.eyebrow %}<p class="eyebrow">{{ s.eyebrow }}</p>{% endif %}
+          {% if forloop.first %}<h1 class="slide__title">{% else %}<h2 class="slide__title">{% endif %}{% for w in s.title.split %}<span class="w"><span style="--i:{{ forloop.counter0 }}">{{ w }}</span></span> {% endfor %}{% if forloop.first %}</h1>{% else %}</h2>{% endif %}
+          {% if s.subtitle %}<p class="slide__sub">{{ s.subtitle }}</p>{% endif %}
+        </div>
+        <a class="cta-round" href="{{ s.link }}" data-magnetic><span>{{ s.button_text }}</span>{% icon "arrow-up-right" 22 %}</a>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+  {% if slides|length > 1 %}
+  <div class="hero__bar" data-hero-bar hidden>
+    <p class="hero__count" aria-hidden="true"><span data-hero-index>01</span> <i>/</i> {{ slides|length|stringformat:"02d" }}</p>
+    <div class="hero__progress" aria-hidden="true"><span data-hero-progress></span></div>
+    <div class="hero__buttons">
+      <button type="button" class="pause" data-pause aria-pressed="false" aria-label="Pause slideshow">{% icon "pause" 18 %}{% icon "play" 18 %}</button>
+      <button type="button" data-slide="-1" aria-label="Previous slide">{% icon "arrow-left" 20 %}</button>
+      <button type="button" data-slide="1" aria-label="Next slide">{% icon "arrow-right" 20 %}</button>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endif %}

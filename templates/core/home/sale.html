@@ -1,0 +1,9 @@
+{% if on_sale %}
+<section class="block block--gold saleband" aria-labelledby="sale-title" data-sale>
+  <div class="saleband__ghost" aria-hidden="true"><div class="saleband__track">{% for i in "123456" %}<span data-word="Sale"></span>{% endfor %}</div></div>
+  <div data-rail>
+    <div class="head" data-reveal><div><p class="eyebrow">Limited time</p><h2 id="sale-title">The sale</h2></div><div class="head__side"><a class="link" href="{% url 'catalog:sale' %}">See all offers</a>{% include "includes/arrows.html" %}</div></div>
+    <div class="rail" data-stagger data-lenis-prevent-horizontal>{% for product in on_sale %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+  </div>
+</section>
+{% endif %}

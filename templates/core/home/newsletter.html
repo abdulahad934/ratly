@@ -1,0 +1,4 @@
+<section class="block block--green news" aria-labelledby="news-title">
+  <div data-reveal><p class="eyebrow">Newsletter</p><h2 id="news-title">First to know</h2><p>New collections and private sales, sent to your inbox.</p></div>
+  <form method="post" action="{% url 'core:newsletter' %}" data-reveal>{% csrf_token %}<input type="email" name="email" placeholder="Your email address" aria-label="Email address" required autocomplete="email"><button class="btn btn--light">Subscribe</button></form>
+</section>

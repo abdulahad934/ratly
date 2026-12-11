@@ -7,12 +7,14 @@ SUPER = "superuser"
 NAV = [
     ("", [
         ("overview", "Dashboard", "layout-dashboard", "dashboard:overview", (), None),
-        ("reports", "Reports", "chart-column", "dashboard:reports", (), "dashboard.view_reports"),
+        ("notifications", "Notifications", "bell", "dashboard:notifications_page", (), None),
+        ("reports", "Reports and analytics", "chart-column", "dashboard:reports", (), "dashboard.view_reports"),
     ]),
     ("Sales", [
         ("orders", "Orders", "package", "dashboard:orders", (), "orders.view_order"),
-        ("shipments", "Shipments", "truck", "dashboard:shipments", (), "couriers.view_shipment"),
-        ("customers", "Customers", "users", "dashboard:customers", (), "accounts.view_user"),
+        ("shipments", "Courier and shipping", "truck", "dashboard:shipments", (), "couriers.view_shipment"),
+        ("refunds", "Returns and refunds", "undo-2", "dashboard:refunds", (), "orders.view_refund"),
+        ("customers", "Customers and CRM", "users", "dashboard:customers", (), "accounts.view_user"),
         ("abandoned", "Abandoned carts", "shopping-cart", "dashboard:abandoned", (), "cart.view_cart"),
     ]),
     ("Catalogue", [
@@ -21,7 +23,7 @@ NAV = [
         ("collections", "Collections", "layout-template", "dashboard:crud", ("collections",), "catalog.view_collection"),
         ("sizes", "Sizes", "ruler", "dashboard:crud", ("sizes",), "catalog.view_size"),
         ("colours", "Colours", "palette", "dashboard:crud", ("colours",), "catalog.view_color"),
-        ("reviews", "Reviews", "star", "dashboard:crud", ("reviews",), "catalog.view_review"),
+        ("reviews", "Reviews and ratings", "star", "dashboard:crud", ("reviews",), "catalog.view_review"),
     ]),
     ("Inventory", [
         ("inventory", "Stock levels", "boxes", "dashboard:inventory", (), "catalog.view_inventory"),
@@ -31,23 +33,28 @@ NAV = [
         ("warehouses", "Warehouses", "warehouse", "dashboard:crud", ("warehouses",), "stock.view_warehouse"),
         ("damages", "Damaged goods", "triangle-alert", "dashboard:damages", (), "stock.view_damagerecord"),
     ]),
-    ("Finance", [
+    ("Payments and finance", [
+        ("revenue", "Sales and revenue", "trending-up", "dashboard:reports?report=sales", (), "dashboard.view_reports"),
         ("transactions", "Payments", "credit-card", "dashboard:transactions", (), "payments.view_payment"),
-        ("refunds", "Refunds", "undo-2", "dashboard:refunds", (), "orders.view_refund"),
+        ("bkash", "bKash", "smartphone", "dashboard:payment_method", ("bkash",), "payments.view_payment"),
+        ("nagad", "Nagad", "smartphone", "dashboard:payment_method", ("nagad",), "payments.view_payment"),
+        ("cod", "Cash on Delivery", "banknote", "dashboard:payment_method", ("cod",), "payments.view_payment"),
         ("settlements", "Courier payments", "hand-coins", "dashboard:settlements", (), "couriers.view_couriersettlement"),
         ("expenses", "Expenses", "receipt", "dashboard:crud", ("expenses",), "finance.view_expense"),
     ]),
     ("Marketing", [
-        ("coupons", "Coupons", "tags", "dashboard:crud", ("coupons",), "orders.view_coupon"),
+        ("coupons", "Discounts and coupons", "tags", "dashboard:crud", ("coupons",), "orders.view_coupon"),
         ("promotions", "Sales and flash sales", "zap", "dashboard:promotions", (), "marketing.view_promotion"),
         ("campaigns", "Email campaigns", "send", "dashboard:campaigns", (), "marketing.view_campaign"),
         ("groups", "Customer groups", "users", "dashboard:crud", ("customer-groups",), "accounts.view_customergroup"),
         ("subscribers", "Subscribers", "mail", "dashboard:crud", ("subscribers",), "core.view_newslettersubscriber"),
     ]),
     ("Website", [
+        ("homepage", "Homepage", "house", "dashboard:homepage", (), "core.change_banner"),
         ("banners", "Banners and sliders", "image", "dashboard:crud", ("banners",), "core.view_banner"),
         ("gallery", "Gallery", "image", "dashboard:crud", ("gallery",), "core.view_galleryimage"),
         ("pages", "Pages and policies", "file-text", "dashboard:crud", ("pages",), "core.view_page"),
+        ("seo", "SEO", "globe", "dashboard:seo", (), "catalog.view_product"),
         ("messages", "Messages", "message-square", "dashboard:crud", ("messages",), "core.view_contactmessage"),
         ("settings", "Store settings", "settings", "dashboard:settings", (), "dashboard.manage_settings"),
     ]),
@@ -55,8 +62,9 @@ NAV = [
         ("payments", "Payment methods", "wallet", "dashboard:payments", (), "payments.view_payment"),
         ("couriers", "Couriers", "truck", "dashboard:couriers", (), "dashboard.manage_couriers"),
         ("staff", "Staff and roles", "user-cog", "dashboard:staff", (), SUPER),
-        ("audit", "Audit log", "shield-check", "dashboard:audit", (), "dashboard.view_auditlog"),
+        ("audit", "Activity log", "shield-check", "dashboard:audit", (), "dashboard.view_auditlog"),
         ("logins", "Sign-in activity", "key-round", "dashboard:logins", (), SUPER),
+        ("health", "Security and health", "circle-check", "dashboard:health", (), SUPER),
         ("backups", "Backups and jobs", "database", "dashboard:backups", (), SUPER),
     ]),
 ]
@@ -70,10 +78,16 @@ def allowed(user, perm):
     return user.has_perm(perm)
 
 
+def url(name, args):
+    """A URL name may carry a fixed query string: "dashboard:reports?report=sales"."""
+    name, _, query = name.partition("?")
+    return reverse(name, args=args) + (f"?{query}" if query else "")
+
+
 def sidebar(user, active):
     groups = []
     for title, links in NAV:
-        items = [{"key": key, "label": label, "icon": icon, "url": reverse(name, args=args), "active": key == active}
+        items = [{"key": key, "label": label, "icon": icon, "url": url(name, args), "active": key == active}
                  for key, label, icon, name, args, perm in links if allowed(user, perm)]
         if items:
             groups.append({"title": title, "items": items})

@@ -113,6 +113,8 @@ class SiteSettings(models.Model):
     # Text on the storefront
     announcements = models.TextField("announcement bar", blank=True, help_text="One message per line.")
     footer_text = models.CharField(max_length=250, blank=True, help_text="Short line under the logo in the footer.")
+    home_sections = models.JSONField("homepage sections", default=list, blank=True,
+                                     help_text="Order and visibility of homepage sections (Dashboard > Homepage).")
     # Contact and social
     contact_phone = models.CharField("phone", max_length=40, blank=True)
     contact_email = models.EmailField("email", blank=True)

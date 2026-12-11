@@ -13,6 +13,7 @@ def perms(*specs):
 
 ROLES = {
     SUPER_ADMIN: perms("*"),
+    "Administrator": perms("*"),
     "Store Manager": perms(
         "orders.*", "catalog.*", "stock.*", "couriers.*", "marketing.*", "core.*", "finance.view_*",
         "payments.view_*", "accounts.view_user", "accounts.change_user", "accounts.*customergroup",
@@ -24,6 +25,9 @@ ROLES = {
         "couriers.*", "dashboard.manage_couriers", "catalog.view_product", "catalog.view_inventory",
         "accounts.view_user", "accounts.view_customernote", "accounts.add_customernote", "payments.view_payment",
         "stock.view_stockmovement", "stock.view_warehouse", "dashboard.export_data"),
+    "Product Manager": perms(
+        "catalog.*", "stock.view_*", "orders.view_order", "marketing.view_*", "core.*banner", "core.*galleryimage",
+        "dashboard.view_reports", "dashboard.export_data"),
     "Inventory Manager": perms(
         "catalog.*", "stock.*", "orders.view_order", "dashboard.export_data"),
     "Accounts Manager": perms(
@@ -43,6 +47,8 @@ ROLES = {
 
 DESCRIPTIONS = {
     SUPER_ADMIN: "Everything, including staff accounts, backups and settings.",
+    "Administrator": "Every area of the dashboard, except staff accounts, sign-in history and backups (Super Admin only).",
+    "Product Manager": "Products, variants, prices, categories, collections, reviews and product photos on the homepage.",
     "Store Manager": "Runs the shop day to day: orders, products, stock, marketing, content and reports.",
     "Order Manager": "Confirms, packs and ships orders, books couriers and handles returns.",
     "Inventory Manager": "Products, stock, warehouses, suppliers and purchase orders.",

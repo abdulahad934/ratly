@@ -1,0 +1,6 @@
+{% if trending %}
+<section class="block" aria-labelledby="trending-title"><div data-rail>
+  <div class="head" data-reveal><div><p class="eyebrow">Shop by category</p><h2 id="trending-title">Trending categories</h2></div><div class="head__side">{% include "includes/arrows.html" %}</div></div>
+  <div class="rail rail--cats" data-stagger data-lenis-prevent-horizontal>{% for c in trending %}<a class="cat-card" href="{{ c.get_absolute_url }}"><img src="{{ c.image|thumb:700 }}" alt="" loading="lazy" draggable="false"><span class="cat-card__label"><span>{{ c.name }}</span>{% icon "arrow-up-right" 20 %}</span></a>{% endfor %}</div>
+</div></section>
+{% endif %}

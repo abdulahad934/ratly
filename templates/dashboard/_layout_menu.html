@@ -1,0 +1,6 @@
+{% load dash %}{% if widget_rows %}<details class="menu layout-menu" data-menu><summary class="btn btn--small btn--outline">{% icon "sliders-horizontal" 16 %}Customise</summary>
+<form method="post" action="{% url 'dashboard:overview_layout' %}" class="menu__panel layout-menu__panel">{% csrf_token %}
+<p class="menu__title">Widgets on your dashboard</p><p class="hint">Tick to show. Use the arrows to change the order. Only you see this layout.</p>
+<ol class="layout-list" data-layout>{% for w in widget_rows %}<li><input type="hidden" name="order" value="{{ w.key }}"><label class="check"><input type="checkbox" name="show" value="{{ w.key }}"{% if w.on %} checked{% endif %}> <span>{{ w.label }}</span></label>
+<span class="layout-list__move"><button type="button" data-move="-1" aria-label="Move {{ w.label }} up">{% icon "chevron-down" 16 %}</button><button type="button" data-move="1" aria-label="Move {{ w.label }} down">{% icon "chevron-down" 16 %}</button></span></li>{% endfor %}</ol>
+<div class="layout-menu__actions"><button class="btn btn--small">Save layout</button><button class="btn btn--small btn--outline" name="reset" value="1">Reset</button></div></form></details>{% endif %}

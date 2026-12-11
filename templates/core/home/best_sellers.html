@@ -1,0 +1,6 @@
+{% if best_sellers %}
+<section class="block" aria-labelledby="best-title">
+  <div class="head" data-reveal><div><p class="eyebrow">Customer favourites</p><h2 id="best-title">Best sellers</h2></div><a class="link" href="{% url 'catalog:best' %}">See all</a></div>
+  <div class="grid" data-stagger>{% for product in best_sellers %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+</section>
+{% endif %}

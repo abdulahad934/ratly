@@ -24,7 +24,7 @@ from ..exports import respond
 from ..filters import date_range, get
 from ..jobs import enqueue
 from ..models import AdminGoogleAccess, AuditLog, Job, LoginEvent
-from ..roles import DESCRIPTIONS, SUPER_ADMIN
+from ..roles import DESCRIPTIONS, ROLES, SUPER_ADMIN
 
 
 # --- Reports ---
@@ -44,7 +44,8 @@ def report_index(request):
     result = reports.run_report(name, {**request.GET.dict(), "_costs": request.user.has_perm("dashboard.view_finance")})
     context = {"result": result, "name": name, "title": title, "start": result["start"], "end": result["end"],
                "tabs": [(key, t) for key, (t, _, p) in reports.REPORTS.items() if request.user.has_perm(p)],
-               "can_export": request.user.has_perm("dashboard.export_data")}
+               "can_export": request.user.has_perm("dashboard.export_data"),
+               "groups": [(key, label.replace(" starting", "")) for key, (label, _) in reports.GROUPS.items()]}
     if name == "sales":
         from .. import charts
         rows = reports.daily(result["start"], result["end"], previous=True)["rows"]
@@ -236,6 +237,11 @@ def staff_remove(request, pk):
     return redirect("dashboard:staff")
 
 
+def _pk(value):
+    """A posted id, or 0 when it is missing or not a number (no server error on tampered forms)."""
+    return int(value) if str(value or "").isdecimal() else 0
+
+
 @superuser
 def roles(request):
     groups = list(Group.objects.order_by("name").prefetch_related("permissions"))
@@ -243,8 +249,29 @@ def roles(request):
             "dashboard"]
     perms = list(Permission.objects.filter(content_type__app_label__in=apps).select_related("content_type").order_by(
         "content_type__app_label", "content_type__model", "codename"))
+    if request.method == "POST" and request.POST.get("action") == "create":
+        name = " ".join(request.POST.get("name", "").split())[:150]
+        if not name or Group.objects.filter(name__iexact=name).exists():
+            messages.error(request, "Give the role a new, unused name.")
+            return redirect("dashboard:roles")
+        group = Group.objects.create(name=name)
+        source = Group.objects.filter(pk=_pk(request.POST.get("copy"))).exclude(name=SUPER_ADMIN).first()
+        if source:
+            group.permissions.set(source.permissions.all())
+        audit(request, "role_create", f"Created role {name}" + (f" (copied from {source.name})" if source else ""), group)
+        messages.success(request, f"Role {name} created. Tick its permissions below.")
+        return redirect(reverse("dashboard:roles") + f"?role={group.pk}")
+    if request.method == "POST" and request.POST.get("action") == "delete":
+        group = get_object_or_404(Group, pk=_pk(request.POST.get("group")))
+        if group.name in ROLES or group.user_set.exists():
+            messages.error(request, "Only custom roles without staff members can be deleted.")
+        else:
+            audit(request, "role_delete", f"Deleted role {group.name}", group)
+            group.delete()
+            messages.success(request, "Role deleted.")
+        return redirect("dashboard:roles")
     if request.method == "POST":
-        group = get_object_or_404(Group, pk=request.POST.get("group", "0"))
+        group = get_object_or_404(Group, pk=_pk(request.POST.get("group")))
         if group.name == SUPER_ADMIN:
             messages.error(request, "Super Admin always has every permission.")
             return redirect("dashboard:roles")
@@ -263,6 +290,7 @@ def roles(request):
         by_area.setdefault(p.content_type.app_label.capitalize(), []).append((p, p.pk in has))
     return page(request, "dashboard/roles.html", "staff", "Roles and permissions", {
         "groups": groups, "current": current, "areas": by_area, "descriptions": DESCRIPTIONS,
+        "custom": bool(current) and current.name not in ROLES,
         "members": User.objects.filter(groups=current, is_staff=True).count() if current else 0},
         [("Staff", reverse("dashboard:staff")), ("Roles", None)])
 

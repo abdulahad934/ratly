@@ -1,7 +1,7 @@
 from django.urls import path
 
 from . import crud
-from .views import admin, auth, catalog, customers, finance, home, marketing, orders, stock
+from .views import admin, auth, catalog, control, customers, finance, home, marketing, orders, stock
 
 app_name = "dashboard"
 urlpatterns = [
@@ -9,6 +9,12 @@ urlpatterns = [
     path("login/", auth.AdminLoginView.as_view(), name="login"),
     path("switch-account/", auth.switch_account, name="switch_account"),
     path("panel/charts/", home.overview_charts, name="overview_charts"),
+    path("panel/layout/", home.overview_layout, name="overview_layout"),
+    path("panel/activity/", home.activity, name="activity"),
+    path("notifications/all/", control.notifications_page, name="notifications_page"),
+    path("seo/", control.seo, name="seo"),
+    path("system-health/", control.health, name="health"),
+    path("homepage/", control.homepage, name="homepage"),
     path("search/", home.search, name="search"),
     path("notifications/", home.notifications, name="notifications"),
     path("security/", home.security, name="security"),
@@ -58,6 +64,7 @@ urlpatterns = [
     path("finance/courier-payments/", finance.settlements, name="settlements"),
     path("finance/courier-payments/new/", finance.settlement_new, name="settlement_new"),
     path("payments/", finance.payment_setup, name="payments"),
+    path("payments/<slug:code>/", control.payment_method, name="payment_method"),
     path("couriers/", finance.courier_setup, name="couriers"),
     # Marketing
     path("sales/", marketing.promotions, name="promotions"),

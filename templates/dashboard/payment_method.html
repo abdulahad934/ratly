@@ -1,0 +1,27 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block header %}<div class="head"><div><h1>{{ info.label }}</h1><p class="sub">{{ start|date:"j M Y" }}{% if start != end %} to {{ end|date:"j M Y" }}{% endif %} · from your live orders</p></div>
+<form class="range" method="get"><div class="seg" role="group" aria-label="Period">{% for key, label, days in presets %}<button name="range" value="{{ key }}"{% if preset == key %} aria-pressed="true"{% endif %}>{{ label }}</button>{% endfor %}</div></form></div>{% endblock %}
+{% block content %}
+<section class="card method-status"><div class="method__head">{% icon info.icon 22 %}<h2>Set-up</h2></div>
+{% if code == "cod" %}<p><span class="pill pill--active">On</span> Customers pay the courier in cash on delivery.</p>
+{% elif info.available %}<p><span class="pill pill--active">On</span> {% if info.sandbox %}<span class="pill pill--low">Test mode: no real money</span>{% else %}<span class="pill pill--delivered">Live</span>{% endif %} A payment counts only after {{ info.label }} confirms it to the server.</p>
+{% else %}<p><span class="pill pill--pending-config">Pending configuration</span> Hidden from checkout until the merchant credentials from {{ info.label }} are added to the server's <code>.env</code> file (never typed here). See README, “Online payments”.</p>{% endif %}</section>
+<section class="kpis kpis--3" aria-label="Figures for this period">
+  <div class="kpi kpi--lead"><span class="kpi__label">{% icon "banknote" 16 %}Sales with {{ info.label }}</span><strong data-count>{{ value|bdt }}</strong><span class="trend-note">Cancelled and refunded orders not counted</span></div>
+  <div class="kpi"><span class="kpi__label">{% icon "package" 16 %}Orders</span><strong data-count>{{ orders }}</strong></div>
+  {% if code == "cod" %}<div class="kpi"><span class="kpi__label">{% icon "truck" 16 %}Cash with couriers</span><strong data-count>{{ with_courier.value|default:0|bdt }}</strong><span class="trend-note">{{ with_courier.orders }} shipped, not yet paid</span></div>
+  {% else %}<div class="kpi"><span class="kpi__label">{% icon "circle-check" 16 %}Payments completed</span><strong>{% if success_rate is not None %}{{ success_rate }}%{% else %}–{% endif %}</strong><span class="trend-note">of payment attempts in this period</span></div>{% endif %}
+</section>
+<div class="grid-1-1">
+<section class="card"><div class="card__head"><h2>Orders by payment state</h2></div>{% if by_payment %}<table class="table table--compact"><thead><tr><th>State</th><th class="r">Orders</th><th class="r">Value</th></tr></thead><tbody>{% for r in by_payment %}<tr><td><span class="pill pill--{{ r.payment_status }}">{{ r.label }}</span></td><td class="r">{{ r.orders }}</td><td class="r">{{ r.value|bdt }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="empty">No {{ info.label }} orders in this period.</p>{% endif %}</section>
+{% if code == "cod" %}<section class="card"><div class="card__head"><h2>Cash to collect</h2><a class="link" href="{% url 'dashboard:settlements' %}">Courier payments</a></div><ul class="list">
+<li><span>Delivered, waiting for the courier's payment</span><b>{{ to_settle.value|default:0|bdt }} <span class="muted">· {{ to_settle.orders }}</span></b></li>
+<li><span>On the way (cash not collected yet)</span><b>{{ with_courier.value|default:0|bdt }} <span class="muted">· {{ with_courier.orders }}</span></b></li>
+<li><a href="{% url 'dashboard:customers' %}?segment=cod_blocked">Customers blocked from Cash on Delivery</a><b>{{ blocked }}</b></li></ul></section>
+{% else %}<section class="card"><div class="card__head"><h2>Payment attempts</h2><a class="link" href="{% url 'dashboard:transactions' %}?method={{ code }}">All {{ info.label }} payments</a></div><table class="table table--compact"><thead><tr><th>Result</th><th class="r">Attempts</th><th class="r">Amount</th></tr></thead><tbody>{% for label, r in results %}<tr><td>{{ label }}</td><td class="r">{{ r.n }}</td><td class="r">{% if r.value is not None %}{{ r.value|bdt }}{% else %}–{% endif %}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+</div>
+<section class="card"><div class="card__head"><h2>Latest {% if code == "cod" %}orders{% else %}payments{% endif %}</h2></div>
+{% if code == "cod" %}{% include "dashboard/_orders_table.html" with rows=recent compact=True %}
+{% elif recent %}<table class="table"><thead><tr><th>Started</th><th>Order</th><th>Transaction</th><th>Result</th><th class="r">Amount</th></tr></thead><tbody>{% for p in recent %}<tr><td>{{ p.created_at|date:"j M, H:i" }}</td><td><a class="link" href="{% url 'dashboard:order' p.order_id %}">{{ p.order.number }}</a></td><td>{{ p.transaction_id|default:"–" }}</td><td><span class="pill pill--{{ p.status }}">{{ p.get_status_display }}</span></td><td class="r">{{ p.amount|bdt }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="empty">No {{ info.label }} payments in this period.</p>{% endif %}</section>
+{% endblock %}

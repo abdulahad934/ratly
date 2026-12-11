@@ -1,0 +1,9 @@
+{% if new_arrivals %}
+<section class="block" aria-labelledby="new-title"><div data-rail>
+  <div class="head" data-reveal><div><p class="eyebrow">Just landed</p><h2 id="new-title">New arrivals</h2></div>
+    <div class="tabs" role="group" aria-label="Filter new arrivals"><button data-tab="" aria-pressed="true">All</button>{% for c in nav_categories %}<button data-tab="{{ c.slug }}" aria-pressed="false">{{ c.label }}</button>{% endfor %}</div>
+    <div class="head__side"><a class="link" href="{% url 'catalog:new' %}">See all</a>{% include "includes/arrows.html" %}</div>
+  </div>
+  <div class="rail" data-tabbed data-stagger data-lenis-prevent-horizontal>{% for product in new_arrivals %}{% include "includes/card.html" with limit=12 counter=forloop.counter %}{% endfor %}</div>
+</div></section>
+{% endif %}

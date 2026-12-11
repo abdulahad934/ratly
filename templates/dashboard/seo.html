@@ -1,0 +1,21 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block content %}<p class="intro">How the shop appears in Google and when links are shared. Every page already has a title, description and canonical link; the fields below let you write better ones.{% if preview %} <b>This is a preview website, so search engines are told not to list it.</b>{% endif %}</p>
+<section class="kpis kpis--3">
+  <div class="kpi"><span class="kpi__label">{% icon "tag" 16 %}Live products with own search text</span><strong>{{ products_done }}</strong><span class="trend-note">{{ products_missing }} of {{ products_total }} still use the automatic text</span></div>
+  <div class="kpi"><span class="kpi__label">{% icon "layers" 16 %}Categories without description</span><strong>{{ categories_missing }}</strong><span class="trend-note">of {{ categories_total }} active</span></div>
+  <div class="kpi"><span class="kpi__label">{% icon "image" 16 %}Gallery photos without description</span><strong>{{ images_without_alt }}</strong><span class="trend-note">Descriptions help Google Images and screen readers</span></div>
+</section>
+<div class="grid-1-1">
+<section class="card"><div class="card__head"><h2>Homepage</h2>{% if perms.dashboard.manage_settings %}<a class="link" href="{% url 'dashboard:settings' %}">Edit in Store settings</a>{% endif %}</div>
+<div class="serp"><p class="serp__url">{{ site_url }}</p><p class="serp__title">{{ site.seo_title|default:BRAND.name }}</p><p class="serp__text">{{ site.seo_description|default:site.description|default:"No description yet." }}</p></div>
+<ul class="list"><li><span>Homepage title</span>{% if site.seo_title %}<span class="pill pill--active">Written</span>{% else %}<span class="pill pill--low">Automatic</span>{% endif %}</li>
+<li><span>Homepage description</span>{% if site.seo_description %}<span class="pill pill--active">Written</span>{% else %}<span class="pill pill--low">Automatic</span>{% endif %}</li>
+<li><span>Picture when shared</span>{% if site.share_image %}<span class="pill pill--active">Added</span>{% else %}<span class="pill pill--low">Missing</span>{% endif %}</li>
+<li><a href="/sitemap.xml" target="_blank" rel="noopener">Sitemap</a><a href="/robots.txt" target="_blank" rel="noopener">robots.txt</a></li></ul></section>
+<section class="card"><div class="card__head"><h2>Categories without a description</h2>{% if perms.catalog.change_category %}<a class="link" href="{% url 'dashboard:crud' 'categories' %}">All categories</a>{% endif %}</div>
+<ul class="list">{% for c in cats %}<li><a href="{% url 'dashboard:crud_edit' 'categories' c.pk %}">{{ c.name }}</a><span class="pill pill--low">Add description</span></li>{% empty %}<li class="empty">Every active category has a description.</li>{% endfor %}</ul></section>
+</div>
+<section class="card"><div class="card__head"><h2>Products using the automatic search text</h2><span class="muted">{{ products_missing }} in total{% if products_missing > 50 %}, first 50 shown{% endif %}</span></div>
+{% if missing %}<table class="table table--compact"><thead><tr><th>Product</th><th>Search title</th><th>Search description</th><th></th></tr></thead><tbody>{% for p in missing %}<tr><td>{{ p.name }}</td><td>{% if p.seo_title %}{% icon "check" 16 %}{% else %}<span class="muted">Automatic</span>{% endif %}</td><td>{% if p.seo_description %}{% icon "check" 16 %}{% else %}<span class="muted">Automatic</span>{% endif %}</td><td class="r"><a class="link" href="{% url 'dashboard:product' p.pk %}">Edit</a></td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="empty">Every live product has its own search title and description.</p>{% endif %}</section>
+{% endblock %}

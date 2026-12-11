@@ -10,23 +10,28 @@ from apps.catalog.views import SORTS, with_popularity
 from .forms import ContactForm, NewsletterForm
 from .models import Banner, GalleryImage, NewsletterSubscriber, Page
 from .ratelimit import ratelimit
+from .site import site
 
 
 def home(request):
+    """Only the sections switched on in Dashboard > Homepage are queried and shown."""
+    on = set(site()["HOME_SECTIONS"])
     products = Product.objects.visible().for_cards()
-    banners = Banner.objects.filter(is_active=True)
+    banners = list(Banner.objects.filter(is_active=True)) if on & {"hero", "stories", "promo"} else []
     place = Banner.Placement
+    collections = Collection.objects.filter(is_featured=True)[:3] if on & {"collections", "band"} else []
     return render(request, "core/home.html", {
         "slides": [b for b in banners if b.placement == place.HERO],
         "panels": [b for b in banners if b.placement == place.EDITORIAL][:2],
         "promo": next((b for b in banners if b.placement == place.PROMO), None),
-        "trending": Category.objects.filter(is_trending=True, is_active=True).exclude(image="").select_related("parent")[:12],
-        "new_arrivals": products.filter(is_new_arrival=True)[:40],
-        "popular": with_popularity(products).order_by(*SORTS["popular"][1])[:10],
-        "on_sale": products.on_sale()[:10],
-        "best_sellers": products.filter(is_bestseller=True)[:8],
-        "collections": Collection.objects.filter(is_featured=True)[:3],
-        "gallery": GalleryImage.objects.filter(is_active=True)[:6],
+        "trending": Category.objects.filter(is_trending=True, is_active=True).exclude(image="").select_related("parent")[:12]
+        if "trending" in on else [],
+        "new_arrivals": products.filter(is_new_arrival=True)[:40] if "new_arrivals" in on else [],
+        "popular": with_popularity(products).order_by(*SORTS["popular"][1])[:10] if "popular" in on else [],
+        "on_sale": products.on_sale()[:10] if "sale" in on else [],
+        "best_sellers": products.filter(is_bestseller=True)[:8] if "best_sellers" in on else [],
+        "collections": collections,
+        "gallery": GalleryImage.objects.filter(is_active=True)[:6] if "gallery" in on else [],
     })
 
 

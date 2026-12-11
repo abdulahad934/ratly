@@ -100,3 +100,14 @@ class AdminGoogleAccess(models.Model):
 
     def __str__(self):
         return f"Google sign-in for {self.user}"
+
+
+class DashboardLayout(models.Model):
+    """Each staff member's own choice of overview widgets: their order and which ones are hidden."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="dashboard_layout")
+    order = models.JSONField(default=list, blank=True)
+    hidden = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Dashboard layout of {self.user}"

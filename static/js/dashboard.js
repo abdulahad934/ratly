@@ -362,7 +362,54 @@
   }
 
   // ---- Everything that must also run after htmx swaps in new content ----
+
+  // Count-up for KPI figures. The server-rendered text is the truth: the last frame restores it exactly.
+  var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function countUp(el) {
+    var text = el.textContent, m = text.match(/-?[\d,]+(\.\d+)?/);
+    if (!m || calm.matches || el.dataset.counted) return;
+    el.dataset.counted = "1";
+    var target = parseFloat(m[0].replace(/,/g, "")), places = m[1] ? m[1].length - 1 : 0;
+    if (!isFinite(target) || target === 0) return;
+    var fmt = new Intl.NumberFormat("en-IN", { minimumFractionDigits: places, maximumFractionDigits: places, useGrouping: m[0].indexOf(",") > -1 || Math.abs(target) < 1000 });
+    var before = text.slice(0, m.index), after = text.slice(m.index + m[0].length), start = null, span = 700;
+    el.style.fontVariantNumeric = "tabular-nums";
+    function frame(t) {
+      if (start === null) start = t;
+      var p = Math.min((t - start) / span, 1), eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = p < 1 ? before + fmt.format(target * eased) + after : text;
+      if (p < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // Reorder lists ([data-layout]) with the up/down buttons; the hidden "order" inputs move with each row.
+  function layoutButtons(list) {
+    var rows = $$(":scope > li", list);
+    rows.forEach(function (li, i) {
+      var b = $$("[data-move]", li);
+      if (b[0]) b[0].disabled = i === 0;
+      if (b[1]) b[1].disabled = i === rows.length - 1;
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-move]");
+    if (!btn) return;
+    var li = btn.closest("li"), list = li && li.parentElement;
+    if (!list || !list.hasAttribute("data-layout")) return;
+    var up = btn.getAttribute("data-move") === "-1", other = up ? li.previousElementSibling : li.nextElementSibling;
+    if (!other) return;
+    list.insertBefore(li, up ? other : other.nextElementSibling);
+    $$(".is-moved", list).forEach(function (x) { x.classList.remove("is-moved"); });
+    li.classList.add("is-moved");
+    layoutButtons(list);
+    var same = $("[data-move=\"" + (up ? "-1" : "1") + "\"]", li);
+    (same && !same.disabled ? same : btn.parentElement.querySelector("button:not(:disabled)") || btn).focus();
+  });
+
   function init(scope) {
+    $$("[data-count]", scope).forEach(countUp);
+    $$("[data-layout]", scope).forEach(layoutButtons);
     $$(".viz", scope).forEach(initChart);
     $$("[data-dropzone]", scope).forEach(initDrop);
     $$("[data-courier-form]", scope).forEach(courierFields);

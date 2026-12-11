@@ -1,0 +1,6 @@
+{% if popular %}
+<section class="block block--green" aria-labelledby="popular-title"><div data-rail>
+  <div class="head" data-reveal><div><p class="eyebrow">Loved this week</p><h2 id="popular-title">Popular products</h2></div><div class="head__side"><a class="link" href="{% url 'catalog:popular' %}">See all</a>{% include "includes/arrows.html" %}</div></div>
+  <div class="rail" data-stagger data-lenis-prevent-horizontal>{% for product in popular %}{% include "includes/card.html" with limit=0 %}{% endfor %}</div>
+</div></section>
+{% endif %}

@@ -7,14 +7,15 @@ from django.db.models import F, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from apps.accounts.models import User
 from apps.catalog.models import Inventory, Product, Review
 from apps.core.models import ContactMessage
 from apps.core.site import site
-from apps.orders.models import Order
+from apps.orders.models import Order, OrderEvent
 
-from .. import charts, reports, twofactor
+from .. import charts, reports, twofactor, widgets
 from ..access import staff
 from ..audit import audit
 from ..common import page
@@ -39,23 +40,51 @@ def chosen_range(params):
 def overview(request):
     start, end, preset = chosen_range(request.GET)
     user = request.user
+    rows, shown = widgets.layout(user)
     context = {"start": start, "end": end, "preset": preset, "presets": PRESETS,
-               "greeting": greeting(), "query": request.GET.urlencode()}
+               "greeting": greeting(), "query": request.GET.urlencode(),
+               "widget_rows": rows, "shown": shown, "span": widgets.SPAN}
+    # Only the widgets this person shows are calculated.
     if user.has_perm("dashboard.view_reports"):
-        context["k"] = reports.kpis(start, end)
-        context["methods"] = reports.by_method(start, end)
-        context["top"] = reports.top_products(start, end, 8)
-    elif user.has_perm("orders.view_order"):
+        if shown.keys() & {"kpis", "statuses"}:
+            context["k"] = reports.kpis(start, end)
+        if "methods" in shown:
+            context["methods"] = reports.by_method(start, end)
+        if "top" in shown:
+            context["top"] = reports.top_products(start, end, 8)
+    elif "statuses" in shown:
         context["statuses"] = reports.status_counts(start, end)
-    if user.has_perm("orders.view_order"):
+    if "orders" in shown:
         context["orders"] = Order.objects.only("pk", "number", "full_name", "created_at", "status", "total",
                                                "payment_method", "payment_status")[:8]
-    if user.has_perm("catalog.view_inventory"):
+    if "low_stock" in shown:
         context["low_stock"] = Inventory.objects.filter(
             quantity__lte=F("low_stock_level"), variant__product__status=Product.Status.ACTIVE).select_related(
             "variant__product", "variant__size", "variant__color").order_by("quantity", "id")[:7]
     context["status_links"] = [(s, label) for s, label in Order.Status.choices if s != "awaiting_payment"]
     return page(request, "dashboard/overview.html", "overview", "Dashboard", context, [])
+
+
+@require_POST
+@staff()
+def overview_layout(request):
+    """Save which overview widgets this person sees, and their order."""
+    if request.POST.get("reset"):
+        widgets.reset(request.user)
+        messages.success(request, "Dashboard layout reset.")
+    else:
+        widgets.save(request.user, request.POST.getlist("order"), set(request.POST.getlist("show")))
+        messages.success(request, "Dashboard layout saved.")
+    return redirect("dashboard:overview")
+
+
+@staff("orders.view_order")
+def activity(request):
+    """Latest order events for the live feed on the overview (refreshed every 30 seconds)."""
+    events = OrderEvent.objects.select_related("order", "created_by").only(
+        "text", "created_at", "is_public", "order__number", "order__total", "order__status",
+        "created_by__first_name", "created_by__email")[:12]
+    return render(request, "dashboard/_activity.html", {"events": events, "now": timezone.now()})
 
 
 def greeting():
@@ -102,10 +131,8 @@ def search(request):
     return render(request, "dashboard/_search.html", {"groups": groups, "term": term})
 
 
-@staff()
-def notifications(request):
+def attention(user):
     """Things that need someone's attention, for this user's permissions. Cached briefly."""
-    user = request.user
     key = f"notes:{user.pk}"
     items = cache.get(key)
     if items is None:
@@ -136,6 +163,12 @@ def notifications(request):
             add(items, Job.objects.filter(status="failed", finished_at__gte=timezone.now() - timedelta(days=2)).count(),
                 "background job{s} failed", "/dashboard/backups/", "circle-x")
         cache.set(key, items, 30)
+    return items
+
+
+@staff()
+def notifications(request):
+    items = attention(request.user)
     return render(request, "dashboard/_notifications.html", {"items": items,
                                                              "total": sum(i["count"] for i in items)})
 

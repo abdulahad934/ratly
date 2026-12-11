@@ -1,0 +1,10 @@
+{% if panels %}<section class="split" aria-label="Seasonal stories">{% for b in panels %}
+  <a class="split__item split__item--{{ b.text_tone }}" href="{{ b.link }}" data-clip>
+    <span class="split__media"><img src="{{ b.image|thumb:1400 }}" srcset="{{ b.image|thumb:700 }} 700w, {{ b.image|thumb:1000 }} 1000w, {{ b.image|thumb:1400 }} 1400w" sizes="(max-width: 860px) 100vw, 50vw" alt="" loading="lazy" data-parallax></span>
+    <span class="split__text">
+      {% if b.eyebrow %}<span class="eyebrow">{{ b.eyebrow }}</span>{% endif %}
+      <h2 class="split__title"><span class="sr-only">{{ b.title }}</span><span aria-hidden="true" data-chars>{% for w in b.title.split %}<span class="word" style="--w:{{ forloop.counter0 }}">{% for ch in w %}<span class="ch" style="--c:{{ forloop.counter0 }}">{{ ch }}</span>{% endfor %}</span> {% endfor %}</span></h2>
+      <span class="btn btn--light">{{ b.button_text }} {% icon "arrow-right" 18 %}</span>
+    </span>
+  </a>{% endfor %}
+</section>{% endif %}

@@ -9,7 +9,9 @@ from django.db import OperationalError, ProgrammingError
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-CACHE_KEY = "site-settings:v1"
+from . import home_sections
+
+CACHE_KEY = "site-settings:v2"
 COLOR_KEYS = ["brand", "ink", "ivory", "beige", "sand", "gold", "gold_dark", "text", "muted"]
 
 
@@ -46,6 +48,7 @@ def build(s):
         },
         "COLORS": {k: getattr(s, f"color_{k}") for k in COLOR_KEYS},
         "ANNOUNCEMENTS": [line.strip() for line in s.announcements.splitlines() if line.strip()],
+        "HOME_SECTIONS": home_sections.enabled(getattr(s, "home_sections", [])),
         "CONTACT": {
             "phone": s.contact_phone, "email": s.contact_email, "address": s.contact_address,
             "hours": s.contact_hours, "facebook": s.facebook, "instagram": s.instagram, "youtube": s.youtube,

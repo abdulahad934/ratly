@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from django.core.cache import cache
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Max, Q, Sum
-from django.db.models.functions import Coalesce, TruncDate
+from django.db.models.functions import Coalesce, TruncDate, TruncMonth, TruncWeek, TruncYear
 from django.utils import timezone
 
 from apps.orders.models import Order, OrderItem
@@ -169,11 +169,41 @@ def change(now, before):
 
 # --- Report pages: each returns title, columns, rows (plain values) and optional totals ---
 
+GROUPS = {"day": ("Day", None), "week": ("Week starting", TruncWeek), "month": ("Month", TruncMonth),
+          "year": ("Year", TruncYear)}
+
+
 def report_sales(start, end, params):
-    rows = daily(start, end)["rows"]
-    return {"columns": ["Day", "Orders", "Sales (BDT)"],
-            "rows": [[r["day"], r["orders"], r["value"]] for r in rows],
-            "totals": ["Total", sum(r["orders"] for r in rows), sum((r["value"] for r in rows), ZERO)]}
+    group = params.get("group") if params.get("group") in GROUPS else "day"
+    label, trunc = GROUPS[group]
+    if trunc is None:
+        rows = [(r["day"], r["orders"], r["value"]) for r in daily(start, end)["rows"]]
+    else:
+        tz = timezone.get_current_timezone()
+        found = (sales(start, end).annotate(period=trunc("created_at", tzinfo=tz)).order_by("period").values("period")
+                 .annotate(orders=Count("id"), value=Sum("total")))
+        shown = {"week": "%d %b %Y", "month": "%b %Y", "year": "%Y"}[group]
+        rows = [(timezone.localtime(r["period"]).strftime(shown) if hasattr(r["period"], "hour") else r["period"].strftime(shown),
+                 r["orders"], r["value"] or ZERO) for r in found]
+    return {"columns": [label, "Orders", "Sales (BDT)"], "rows": [list(r) for r in rows],
+            "totals": ["Total", sum(r[1] for r in rows), sum((r[2] for r in rows), ZERO)], "group": group}
+
+
+def report_categories(start, end, params):
+    """Sales by the product's current category; items whose product was deleted are grouped as such."""
+    found = (OrderItem.objects.filter(order__in=sales(start, end))
+             .values("product__category__name", "product__category__parent__name")
+             .annotate(units=Sum("quantity"), orders=Count("order", distinct=True),
+                       value=Sum(ExpressionWrapper(F("unit_price") * F("quantity"), output_field=MONEY)))
+             .order_by("-value"))
+    rows = []
+    for r in found:
+        name = r["product__category__name"]
+        if name and r["product__category__parent__name"]:
+            name = f'{r["product__category__parent__name"]} / {name}'
+        rows.append([name or "Product deleted", r["orders"], r["units"], r["value"] or ZERO])
+    return {"columns": ["Category", "Orders", "Units sold", "Sales (BDT)"], "rows": rows,
+            "totals": ["Total", "", sum(r[2] for r in rows), sum((r[3] for r in rows), ZERO)]}
 
 
 def report_products(start, end, params):
@@ -295,6 +325,7 @@ def report_campaigns(start, end, params):
 
 REPORTS = {
     "sales": ("Sales", report_sales, "dashboard.view_reports"),
+    "categories": ("Sales by category", report_categories, "dashboard.view_reports"),
     "products": ("Product performance", report_products, "dashboard.view_reports"),
     "inventory": ("Inventory value", report_inventory, "dashboard.view_reports"),
     "customers": ("Top customers", report_customers, "dashboard.view_reports"),

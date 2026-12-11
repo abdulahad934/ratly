@@ -1,0 +1,8 @@
+{% if collections %}
+<section class="pin" aria-labelledby="collections-title" data-pin>
+  <div class="pin__inner">
+    <div class="pin__intro" data-reveal><p class="eyebrow">Curated edits</p><h2 id="collections-title">Shop the collections</h2><p>{{ collections|length }} edits, picked for the season.</p></div>
+    <div class="pin__window"><div class="pin__track" data-pin-track>{% for c in collections %}<a class="pin__card" href="{{ c.get_absolute_url }}"><img src="{{ c.image|thumb:1000 }}" srcset="{{ c.image|thumb:700 }} 700w, {{ c.image|thumb:1000 }} 1000w" sizes="(max-width: 860px) 100vw, 40vw" alt="" loading="lazy" draggable="false"><span class="pin__text"><span class="pin__num" aria-hidden="true">{{ forloop.counter|stringformat:"02d" }}</span><h3>{{ c.name }}</h3>{% if c.description %}<span>{{ c.description }}</span>{% endif %}<span class="pin__go">Explore {% icon "arrow-right" 18 %}</span></span></a>{% endfor %}</div></div>
+  </div>
+</section>
+{% endif %}

@@ -1,0 +1,8 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block content %}<p class="intro">Read-only checks of the website's security and the server. Nothing on this page changes anything. Items in amber are recommendations; red needs action.</p>
+<div class="grid-1-1">
+<section class="card"><div class="card__head"><h2>Security</h2></div><ul class="checks">{% for c in security %}<li class="check-row check-row--{{ c.level }}">{% if c.ok %}{% icon "circle-check" 18 %}{% elif c.level == "warn" %}{% icon "triangle-alert" 18 %}{% else %}{% icon "circle-x" 18 %}{% endif %}<div><b>{{ c.label }}</b><span>{{ c.detail }}</span></div></li>{% endfor %}</ul></section>
+<section class="card"><div class="card__head"><h2>System</h2></div><ul class="checks">{% for c in system %}<li class="check-row check-row--{{ c.level }}">{% if c.ok %}{% icon "circle-check" 18 %}{% elif c.level == "warn" %}{% icon "triangle-alert" 18 %}{% else %}{% icon "circle-x" 18 %}{% endif %}<div><b>{{ c.label }}</b><span>{{ c.detail }}</span></div></li>{% endfor %}</ul></section>
+</div>
+<section class="card"><div class="card__head"><h2>Versions</h2><a class="link" href="{% url 'dashboard:backups' %}">Backups and jobs</a></div><ul class="list">{% for name, value in versions.items %}<li><span>{{ name }}</span><span class="muted">{{ value }}</span></li>{% endfor %}</ul></section>
+{% endblock %}
