@@ -1,4 +1,5 @@
 """The Render preview setup: preview mode, DATABASE_URL, admin from environment variables, demo snapshot."""
+import io
 import os
 from unittest.mock import patch
 
@@ -99,10 +100,46 @@ class AdminFromEnvTests(LedgerTestCase):
         self.assertEqual(self.client.get(reverse("dashboard:overview")).status_code, 200)
 
     def test_weak_password_is_refused(self):
+        out = io.StringIO()
         with patch.dict(os.environ, {"PREVIEW_ADMIN_EMAIL": "o@example.com", "PREVIEW_ADMIN_PASSWORD": "12345"}):
-            with self.assertRaises(CommandError):
-                call_command("ensure_admin_from_env", verbosity=0)
+            call_command("ensure_admin_from_env", stdout=out)  # reported, but the deploy is not stopped
+        self.assertIn("too weak", out.getvalue())
         self.assertFalse(User.objects.filter(email="o@example.com").exists())
+
+    def test_deploy_log_proves_the_sign_in_and_never_shows_the_password(self):
+        owner = User.objects.create_user("owner@example.com", "Old-owner-pass-1")
+        env = {"PREVIEW_ADMIN_EMAIL": " Owner@Example.com\n", "PREVIEW_ADMIN_PASSWORD": "New-owner-pass-2026 \n",
+               "RENDER_GIT_COMMIT": "8b1033fabcdef"}
+        out = io.StringIO()
+        with patch.dict(os.environ, env):
+            call_command("ensure_admin_from_env", stdout=out)  # no reset asked for
+        log = out.getvalue()
+        self.assertIn("commit 8b1033f", log)
+        self.assertIn("does NOT work", log)
+        out = io.StringIO()
+        with patch.dict(os.environ, {**env, "PREVIEW_ADMIN_RESET_PASSWORD": " TRUE "}):
+            call_command("ensure_admin_from_env", stdout=out)
+        log = out.getvalue()
+        self.assertIn("Sign-in with PREVIEW_ADMIN_EMAIL and PREVIEW_ADMIN_PASSWORD: WORKS", log)
+        self.assertIn("spaces or line breaks", log.lower())
+        self.assertNotIn("New-owner-pass-2026", log)
+        self.assertNotIn("owner@example.com", log)
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("New-owner-pass-2026"))  # typed without the pasted space
+        self.assertEqual(User.objects.filter(email__iexact="owner@example.com").count(), 1)
+        response = self.client.post(reverse("dashboard:login"), {"username": "Owner@Example.com",
+                                                                 "password": "New-owner-pass-2026", "next": "/dashboard/"})
+        self.assertRedirects(response, "/dashboard/", fetch_redirect_response=False)
+
+    def test_weak_reset_password_is_reported_and_old_password_kept(self):
+        owner = User.objects.create_user("owner@example.com", "Old-owner-pass-1")
+        out = io.StringIO()
+        with patch.dict(os.environ, {"PREVIEW_ADMIN_EMAIL": "owner@example.com", "PREVIEW_ADMIN_PASSWORD": "password",
+                                     "PREVIEW_ADMIN_RESET_PASSWORD": "true"}):
+            call_command("ensure_admin_from_env", stdout=out)
+        self.assertIn("PASSWORD NOT RESET", out.getvalue())
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("Old-owner-pass-1"))
 
 
 class LoadPreviewTests(LedgerTestCase):
