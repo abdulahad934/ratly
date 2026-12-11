@@ -1,0 +1,4 @@
+{% extends "accounts/auth.html" %}{% block title %}Link expired | {{ BRAND.name }}{% endblock %}
+{% block auth %}<div class="auth-card__head"><h1>Link expired</h1><p>This confirmation link was already used or is too old.</p></div>
+<form method="post" action="{% url 'accounts:verify_resend' %}" class="auth-form">{% csrf_token %}<div class="field"><label for="resend-email">Email address</label><input id="resend-email" type="email" name="email" autocomplete="email" required></div><button class="btn btn--full auth-submit">Send a new link</button></form>
+<p class="auth-switch"><a class="auth-link" href="{% url 'accounts:login' %}">Back to sign in</a></p>{% endblock %}

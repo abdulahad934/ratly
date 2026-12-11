@@ -1,0 +1,5 @@
+{% extends "accounts/auth.html" %}{% block title %}Check your email | {{ BRAND.name }}{% endblock %}
+{% block auth %}<div class="auth-card__head"><h1>Check your email</h1><p>We sent a link to {% if email %}<b>{{ email }}</b>{% else %}your email address{% endif %}. Open it to confirm your address and finish signing in. The link expires in three days.</p></div>
+<div class="auth-prose"><p>Nothing arrived after a few minutes? Check your spam folder, or send the link again.</p>
+<form method="post" action="{% url 'accounts:verify_resend' %}">{% csrf_token %}{% if not email %}<div class="field"><label for="resend-email">Email address</label><input id="resend-email" type="email" name="email" autocomplete="email" required></div>{% endif %}<button class="btn btn--full auth-submit auth-submit--quiet">Send the link again</button></form></div>
+<p class="auth-switch"><a class="auth-link" href="{% url 'accounts:login' %}">Back to sign in</a></p>{% endblock %}

@@ -1,0 +1,9 @@
+{% autoescape off %}Hello{% if user.first_name %} {{ user.first_name }}{% endif %},
+
+Please confirm your email address for your {{ BRAND.name }} account:
+{{ link }}
+
+The link works once and expires in three days. If you did not create an account, you can ignore this email.
+
+{{ BRAND.name }}
+{% endautoescape %}

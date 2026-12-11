@@ -202,11 +202,12 @@ class CustomerGoogleTests(GoogleTestCase):
         self.assertTrue(Client().login(username="nadia@gmail.com", password="Long-pass-2026!"))
 
     def test_buttons_show_only_when_configured(self):
-        for name in ("accounts:login", "accounts:register", "dashboard:login"):
-            self.assertContains(self.client.get(reverse(name)), 'class="gsi"')
+        for name in ("accounts:login", "accounts:register"):
+            self.assertContains(self.client.get(reverse(name)), "Continue with Google")
+        self.assertContains(self.client.get(reverse("dashboard:login")), 'class="gsi"')
         with self.settings(GOOGLE_OAUTH={"client_id": "", "client_secret": ""}):
             for name in ("accounts:login", "accounts:register"):
-                self.assertNotContains(self.client.get(reverse(name)), 'class="gsi"')
+                self.assertNotContains(self.client.get(reverse(name)), "Continue with Google")
             self.assertContains(self.client.get(reverse("dashboard:login")), "pending configuration")
             response = self.client.post(reverse("accounts:google_start"), {"mode": "customer"})
             self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
@@ -314,7 +315,7 @@ class GoogleSettingsCheckTests(GoogleTestCase):
                 page = self.client.get(reverse("dashboard:login"))
                 self.assertContains(page, text)
                 self.assertNotContains(page, 'class="gsi"')
-                self.assertNotContains(self.client.get(reverse("accounts:login")), 'class="gsi"')
+                self.assertNotContains(self.client.get(reverse("accounts:login")), "Continue with Google")
         # Quotes or spaces pasted around the values are removed, not sent to Google.
         with self.settings(GOOGLE_OAUTH={"client_id": f' "{CLIENT_ID}" ', "client_secret": " 'test-secret' "}):
             self.assertEqual(google.credentials(), (CLIENT_ID, "test-secret"))

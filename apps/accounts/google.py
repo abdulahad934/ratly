@@ -6,7 +6,8 @@ How it is kept safe:
 - Only the "openid email profile" scopes: name, email address and profile picture. No Gmail or other data.
 - Only Google accounts whose email Google has verified are accepted.
 - Customers: a Google account is matched on Google's permanent account ID ("sub"). A new email creates a new
-  customer account (never staff). An email that already has a password account is NOT taken over: the person
+  customer account (never staff). An existing account with that email is joined automatically only when its email
+  is confirmed (or it has no password), see verification.may_join; otherwise it is NOT taken over: the person
   signs in with the password once and connects Google from "My details".
 - Staff: Google sign-in works only after a Super Admin has approved it for that staff member (AdminGoogleAccess).
   Two-step sign-in still applies. Nobody becomes staff by signing in with Google.
@@ -37,6 +38,7 @@ from django.views.decorators.http import require_POST
 from apps.core.ratelimit import client_ip, ratelimit
 
 from .models import CustomerProfile, GoogleAccount, User
+from .verification import mark_verified, may_join
 
 log = logging.getLogger("apps.accounts.google")
 
@@ -193,8 +195,11 @@ def callback(request):
             messages.error(request, "Your account could not be created. Please try again.")
             return redirect("accounts:login")
         messages.success(request, "Welcome. Your account is ready.")
+    elif link is None and may_join(user, True):
+        # Google verified the email and the shop account's email is confirmed too: the same person, join them.
+        messages.success(request, "Google is now connected to your account.")
     elif link is None:
-        # An existing email/password account: we never link it silently (someone may have registered that email
+        # An unconfirmed email/password account: never linked silently (someone may have registered that email
         # before its real owner). The owner signs in with the password once, then connects Google.
         _record(request, user, email, False, "Google: account exists")
         messages.error(request, f"An account for {email} already exists. Sign in with your password, then use "
@@ -245,6 +250,7 @@ def _create_customer(sub, email, info):
             GoogleAccount.objects.create(user=user, sub=sub, email=email, picture=_picture_url(info))
     except IntegrityError:  # the same person pressed the button twice at once
         return None
+    mark_verified(user)  # Google verified this email address
     save_avatar(user, _picture_url(info))
     return user
 
@@ -279,8 +285,9 @@ def _connect(request, sub, email, info):
 @require_POST
 @login_required
 def disconnect(request):
+    from .social import other_sign_in_methods
     user = request.user
-    if not user.has_usable_password():
+    if not other_sign_in_methods(user, "google"):
         messages.error(request, "Set a password first, otherwise you could not sign in any more.")
         return redirect("accounts:password")
     GoogleAccount.objects.filter(user=user).delete()

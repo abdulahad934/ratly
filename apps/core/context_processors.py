@@ -13,7 +13,9 @@ def store(request):
         return {}
     data = site()
     from apps.accounts.google import configured, problem
+    from apps.accounts.social import buttons
     common = {**data, "SITE_URL": settings.SITE_URL, "GOOGLE_READY": configured(),
+              "SOCIAL_BUTTONS": SimpleLazyObject(buttons),
               "PREVIEW_MODE": settings.PREVIEW_MODE}
     if request.path.startswith("/dashboard/"):
         # On the staff sign-in page, say what is wrong with half-entered Google settings (never the values).
