@@ -39,6 +39,7 @@ MENU = [
     item("content", "Content Management", "layout-template", children=[
         item("banners", "Banners & Sliders", None, "dashboard:crud", ("banners",), "core.view_banner",
              also={"homepage", "gallery"}),
+        item("rails", "Product Rails", None, "dashboard:rails", perm="core.view_banner"),
         item("pages", "Pages (CMS)", None, "dashboard:crud", ("pages",), "core.view_page"),
         item("blog", "Blog"),
         item("menus", "Menus"),
@@ -103,6 +104,7 @@ PAGES = [
     ]),
     ("Website", [
         ("homepage", "Homepage", "house", "dashboard:homepage", (), "core.change_banner"),
+        ("rails", "Product rails (clothes rail campaigns)", "layers", "dashboard:rails", (), "core.view_banner"),
         ("banners", "Banners and sliders", "image", "dashboard:crud", ("banners",), "core.view_banner"),
         ("gallery", "Gallery", "image", "dashboard:crud", ("gallery",), "core.view_galleryimage"),
         ("pages", "Pages and policies", "file-text", "dashboard:crud", ("pages",), "core.view_page"),

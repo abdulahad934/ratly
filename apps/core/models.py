@@ -39,6 +39,74 @@ class Banner(models.Model):
         return self.title
 
 
+class RailQuerySet(models.QuerySet):
+    def live(self, now=None):
+        """Switched on and inside its schedule (an empty start or end means no limit)."""
+        from django.utils import timezone
+        now = now or timezone.now()
+        return (self.filter(is_active=True)
+                .filter(models.Q(starts_at__isnull=True) | models.Q(starts_at__lte=now))
+                .filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now)))
+
+
+class ProductRail(models.Model):
+    """A homepage campaign shown as garments hanging on a clothing rail."""
+
+    class Wall(models.TextChoices):
+        STONE = "stone", "Studio grey"
+        IVORY = "ivory", "Warm ivory"
+        SAGE = "sage", "Soft sage"
+        NIGHT = "night", "Night (dark)"
+
+    name = models.CharField("campaign name", max_length=40, help_text="Shown on the tab, e.g. New Arrivals.")
+    eyebrow = models.CharField("small text above the title", max_length=60, blank=True)
+    title = models.CharField(max_length=80)
+    subtitle = models.CharField(max_length=200, blank=True)
+    button_text = models.CharField(max_length=30, default="Shop the collection")
+    link = models.CharField(max_length=200, default="/new-arrivals/", validators=[validate_link])
+    wall = models.CharField("wall colour", max_length=8, choices=Wall, default=Wall.STONE)
+    background = SafeImageField("background photo", upload_to="rails", blank=True,
+                                help_text="Optional wide photo behind the rail (2400 x 1200). Leave empty for a plain studio wall.")
+    background_mobile = SafeImageField("background photo for phones", upload_to="rails", blank=True,
+                                       help_text="Optional tall photo (1080 x 1600). Phones use the wide photo when empty.")
+    is_active = models.BooleanField("visible", default=True)
+    starts_at = models.DateTimeField("show from", null=True, blank=True)
+    ends_at = models.DateTimeField("show until", null=True, blank=True)
+    order = models.PositiveSmallIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = RailQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            raise ValidationError({"ends_at": "The end must be after the start."})
+
+
+class RailItem(models.Model):
+    """One product hanging on a rail."""
+    rail = models.ForeignKey(ProductRail, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey("catalog.Product", on_delete=models.CASCADE, related_name="rail_items")
+    cutout = SafeImageField("cut-out photo", upload_to="rails", blank=True,
+                            help_text="The garment alone on a transparent background (PNG or WebP, about 1000 x 1300), "
+                                      "ideally on a hanger. Without it the product's first photo is used.")
+    note = models.CharField("short description", max_length=160, blank=True,
+                            help_text="Shown when the piece is opened. Empty: the start of the product description.")
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+        constraints = [models.UniqueConstraint(fields=["rail", "product"], name="unique_rail_product")]
+
+    def __str__(self):
+        return f"{self.rail} · {self.product}"
+
+
 class GalleryImage(models.Model):
     """Homepage Instagram-style gallery."""
     image = SafeImageField(upload_to="gallery")

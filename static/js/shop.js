@@ -108,6 +108,12 @@
         return;
       }
       setCount("cart", result.count);
+      if (result.ok && form.dataset.cart === "add") {
+        // Lets a section animate first (the clothes rail flies the garment into the bag).
+        const added = new CustomEvent("shop:added", { bubbles: true, detail: { waits: [] } });
+        form.dispatchEvent(added);
+        await Promise.allSettled(added.detail.waits);
+      }
       const page = $("[data-cart-page]");
       if (page) page.innerHTML = result.page;
       else if (form.dataset.cart === "checkout") { location.reload(); return; }
@@ -125,6 +131,8 @@
   });
 
   /* ---------- Size and colour selection ---------- */
+  // Content loaded later (the clothes rail's opened piece) asks for its size and colour pickers here.
+  document.addEventListener("shop:setup", (e) => $$("form[data-buy]", e.target).forEach(setupOptions));
   function setupOptions(form) {
     const variants = JSON.parse(form.dataset.variants);
     const note = $("[data-stock-note]", form), button = $("[data-add]", form);

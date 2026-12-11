@@ -14,5 +14,7 @@ urlpatterns = [
     path("terms/", views.page, {"slug": "terms"}, name="terms"),
     path("size-guide/", TemplateView.as_view(template_name="core/size_guide.html"), name="size_guide"),
     path("newsletter/", views.newsletter, name="newsletter"),
+    path("rail/piece/<int:pk>/", views.rail_piece, name="rail_piece"),
+    path("rail/preview/<int:pk>/", views.rail_preview, name="rail_preview"),
     path("robots.txt", views.robots),
 ]

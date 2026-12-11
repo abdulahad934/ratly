@@ -1,0 +1,39 @@
+{% load static store %}{% with first=rails.0.rail %}
+<section class="cr cr--{{ first.wall }}" data-cr aria-labelledby="cr-title-{{ first.pk }}" data-piece-url="{% url 'core:rail_piece' 0 %}">
+  <div class="cr__head">
+    <p class="cr__meta"><i class="cr__dot" aria-hidden="true"></i><span data-cr-meta>Rail {{ rails.0.number|stringformat:"02d" }} · {{ rails.0.items|length|stringformat:"02d" }} piece{{ rails.0.items|length|pluralize }}</span></p>
+    {% if rails|length > 1 %}<div class="cr__tabs" role="tablist" aria-label="Campaigns">{% for r in rails %}<button type="button" role="tab" id="cr-tab-{{ r.rail.pk }}" aria-controls="cr-set-{{ r.rail.pk }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"{% if not forloop.first %} tabindex="-1"{% endif %} data-cr-tab>{{ r.rail.name }}</button>{% endfor %}</div>{% endif %}
+  </div>
+  {% for r in rails %}{% with rail=r.rail %}
+  <div class="cr__set" id="cr-set-{{ rail.pk }}"{% if rails|length > 1 %} role="tabpanel" aria-labelledby="cr-tab-{{ rail.pk }}"{% endif %} data-cr-set data-wall="{{ rail.wall }}" data-meta="Rail {{ r.number|stringformat:'02d' }} · {{ r.items|length|stringformat:'02d' }} piece{{ r.items|length|pluralize }}"{% if not forloop.first %} hidden{% endif %}>
+    {% if rail.background %}<picture class="cr__bg" aria-hidden="true">{% if rail.background_mobile %}<source media="(max-width: 720px)" srcset="{{ rail.background_mobile|thumb:1000 }}">{% endif %}<img src="{{ rail.background|thumb:2000 }}" alt="" loading="lazy" decoding="async"></picture>{% endif %}
+    <div class="cr__copy">
+      {% if rail.eyebrow %}<p class="cr__eyebrow">{{ rail.eyebrow }}</p>{% endif %}
+      <h2 class="cr__title" id="cr-title-{{ rail.pk }}"><span>{{ rail.title }}</span></h2>
+      {% if rail.subtitle %}<p class="cr__sub">{{ rail.subtitle }}</p>{% endif %}
+      <a class="cr__link" href="{{ rail.link }}">{{ rail.button_text }}<span aria-hidden="true">→</span></a>
+    </div>
+    <div class="cr__stage">
+      <div class="cr__rod" aria-hidden="true"></div>
+      <ul class="cr__track" data-cr-track data-lenis-prevent-horizontal aria-label="{{ rail.name }}: {{ r.items|length }} piece{{ r.items|length|pluralize }}">
+        {% for item in r.items %}{% with p=item.product %}
+        <li class="cr__piece{% if not p.stock %} is-sold{% endif %}" data-cr-piece data-id="{{ item.pk }}" style="--i:{{ forloop.counter0 }}">
+          <div class="cr__move"><div class="cr__swing">
+            <button class="cr__hang" type="button" data-cr-open aria-label="{{ p.name }}, {{ p.current_price|bdt }}{% if not p.stock %}, sold out{% endif %}. Open to choose a size.">
+              <svg class="cr__hanger" viewBox="0 0 120 46" aria-hidden="true"><path class="cr__hook" d="M60 22 V12 a6 6 0 1 0 -6 -6"/><path class="cr__bar" d="M60 20 L10 40 Q6 42 10 44 H110 Q114 42 110 40 Z"/></svg>
+              <span class="cr__tag" aria-hidden="true">{% if p.stock %}{{ p.current_price|bdt }}{% else %}Sold out{% endif %}</span>
+              {% if item.cutout %}<img class="cr__img cr__img--cut" src="{{ item.cutout|thumb:600 }}" alt="" width="600" height="780"{% if forloop.parentloop.first and forloop.counter <= 6 %} fetchpriority="low"{% else %} loading="lazy"{% endif %} decoding="async">
+              {% else %}{% with img=p.primary_image %}<span class="cr__card">{% if img %}<img class="cr__img" src="{{ img.image|thumb:600 }}" alt="" width="600" height="780"{% if not forloop.parentloop.first or forloop.counter > 6 %} loading="lazy"{% endif %} decoding="async">{% endif %}</span>{% endwith %}{% endif %}
+            </button>
+          </div></div>
+          <span class="cr__cta" aria-hidden="true">{{ p.name }}<b>{{ p.current_price|bdt }}</b></span>
+        </li>{% endwith %}{% endfor %}
+      </ul>
+      <div class="cr__nav"><button type="button" class="cr__arrow" data-cr-step="-1" aria-label="Previous pieces"><span aria-hidden="true">←</span></button><button type="button" class="cr__arrow" data-cr-step="1" aria-label="Next pieces"><span aria-hidden="true">→</span></button></div>
+      <div class="cr__detail" data-cr-detail hidden>
+        <button type="button" class="cr__back" data-cr-back><span aria-hidden="true">←</span> Back to the rail</button>
+        <div class="cr__body" data-cr-body aria-live="polite"></div>
+      </div>
+    </div>
+  </div>{% endwith %}{% endfor %}
+</section><script src="{% static 'js/rail.js' %}" defer></script>{% endwith %}

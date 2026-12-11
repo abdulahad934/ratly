@@ -1,0 +1,21 @@
+{% extends "dashboard/base.html" %}{% load dash store %}
+{% block actions %}{% if rail %}<a class="btn btn--small btn--outline" href="{% url 'core:rail_preview' rail.pk %}" target="_blank" rel="noopener" data-preview-link>{% icon "eye" 16 %}Preview</a>{% endif %}{% if can_delete %}<a class="btn btn--small btn--danger-outline" href="{% url 'dashboard:rail_delete' rail.pk %}">{% icon "trash-2" 16 %}Delete</a>{% endif %}{% endblock %}
+{% block content %}
+{% if open_preview and rail %}<div class="alert alert--info" role="status">Saved. <a class="link" href="{% url 'core:rail_preview' rail.pk %}" target="_blank" rel="noopener">Open the preview</a> to see it as visitors will (switched off or scheduled rails are only visible to staff there).</div>{% endif %}
+<form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+{% if form.non_field_errors or pieces.non_form_errors %}<div class="alert alert--error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}{% for e in pieces.non_form_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+<section class="card card--form"><div class="card__head"><h2>Campaign</h2></div><div class="form form--grid">
+{% for f in form.visible_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+{% if rail.background %}<p class="hint full">Current background: <img src="{{ rail.background|thumb:400 }}" alt="" width="200" style="display:inline-block;vertical-align:middle;border-radius:6px"></p>{% endif %}
+</div></section>
+<section class="card card--form"><div class="card__head"><h2>Pieces on the rail</h2><span class="muted">In order from left to right. Blank rows are ignored. Up to 40.</span></div>
+<p class="hint">For the look of garments hanging on hangers, upload a <b>cut-out photo</b>: the garment alone on a transparent background (PNG or WebP). Without one, the product's first photo hangs as a framed print. Prices, sizes and stock always come from the product itself.</p>
+{{ pieces.management_form }}
+<ol class="pieces">{% for f in pieces %}<li class="piece-row">{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+<div class="piece-row__thumb">{% if f.instance.cutout %}<img src="{{ f.instance.cutout|thumb:200 }}" alt="">{% elif f.instance.pk %}{% with img=f.instance.product.primary_image %}{% if img %}<img src="{{ img.image|thumb:200 }}" alt="">{% endif %}{% endwith %}{% else %}<span>{% icon "image" 18 %}</span>{% endif %}</div>
+<div class="form form--grid">{% for field in f.visible_fields %}{% if field.name != "DELETE" %}{% with f=field %}{% include "dashboard/_field.html" %}{% endwith %}{% endif %}{% endfor %}
+{% if f.instance.pk %}<label class="check full"><input type="checkbox" name="{{ f.DELETE.html_name }}"> <span>Take this piece off the rail</span></label>{% endif %}
+{% for e in f.non_field_errors %}<small class="error full">{{ e }}</small>{% endfor %}</div></li>{% endfor %}</ol>
+</section>
+{% if can_save %}<div class="savebar"><button class="btn">Save</button><button class="btn btn--outline" name="preview" value="1">Save and preview</button><a class="btn btn--outline" href="{% url 'dashboard:rails' %}">Cancel</a></div>{% endif %}
+</form>{% endblock %}

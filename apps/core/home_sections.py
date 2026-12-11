@@ -2,6 +2,7 @@
 
 SECTIONS = [
     ("hero", "Hero slider", "Banners and sliders, placement Hero"),
+    ("rail", "Product rail", "Campaigns in Content Management > Product Rails"),
     ("benefits", "Trust strip", "Delivery, payment, returns and support"),
     ("band", "Moving word band", "Collection names and slide labels in giant letters"),
     ("trending", "Trending categories", "Categories marked as trending"),

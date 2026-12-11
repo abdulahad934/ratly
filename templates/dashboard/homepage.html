@@ -6,6 +6,7 @@
 <span class="layout-list__move"><button type="button" data-move="-1" aria-label="Move {{ r.label }} up">{% icon "chevron-down" 16 %}</button><button type="button" data-move="1" aria-label="Move {{ r.label }} down">{% icon "chevron-down" 16 %}</button></span></li>{% endfor %}</ol>
 <div class="savebar"><button class="btn">Save homepage</button></div></form>
 <section class="card"><div class="card__head"><h2>Edit the content</h2></div><ul class="list list--big">
+{% if perms.core.view_banner %}<li><a href="{% url 'dashboard:rails' %}">{% icon "layers" 18 %} <span>Product rail campaigns (garments on a clothes rail)</span></a></li>{% endif %}
 {% if perms.core.view_banner %}<li><a href="{% url 'dashboard:crud' 'banners' %}">{% icon "image" 18 %} <span>Hero slides, For her / For him, promotion banner</span></a></li>{% endif %}
 {% if perms.catalog.view_collection %}<li><a href="{% url 'dashboard:crud' 'collections' %}">{% icon "layout-template" 18 %} <span>Featured collections</span></a></li>{% endif %}
 {% if perms.catalog.view_category %}<li><a href="{% url 'dashboard:crud' 'categories' %}">{% icon "layers" 18 %} <span>Menu and trending categories</span></a></li>{% endif %}

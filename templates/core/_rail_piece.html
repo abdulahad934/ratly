@@ -1,0 +1,6 @@
+<p class="cr__eyebrow cr__line"><span class="cr__accent">{{ position|stringformat:"02d" }} / {{ total|stringformat:"02d" }}</span> · {{ product.category.name }}</p>
+<h3 class="cr__name cr__line">{{ product.name }}</h3>
+<p class="cr__note cr__line">{% if item.note %}{{ item.note }}{% else %}{{ product.description|truncatewords:26 }}{% endif %}</p>
+<div class="cr__price cr__line">{% include "includes/price.html" %}</div>
+<div class="cr__buy cr__line">{% include "includes/buy_form.html" %}</div>
+<a class="cr__more cr__line" href="{{ product.get_absolute_url }}">View full details <span aria-hidden="true">→</span></a>

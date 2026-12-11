@@ -1,7 +1,7 @@
 from django.urls import path
 
 from . import crud
-from .views import admin, auth, catalog, control, customers, finance, home, marketing, orders, stock
+from .views import admin, auth, catalog, control, customers, finance, home, marketing, orders, rails, stock
 
 app_name = "dashboard"
 urlpatterns = [
@@ -15,6 +15,11 @@ urlpatterns = [
     path("seo/", control.seo, name="seo"),
     path("system-health/", control.health, name="health"),
     path("homepage/", control.homepage, name="homepage"),
+    path("rails/", rails.rails, name="rails"),
+    path("rails/new/", rails.rail_edit, name="rail_new"),
+    path("rails/<int:pk>/", rails.rail_edit, name="rail_edit"),
+    path("rails/<int:pk>/action/", rails.rail_action, name="rail_action"),
+    path("rails/<int:pk>/delete/", rails.rail_delete, name="rail_delete"),
     path("search/", home.search, name="search"),
     path("notifications/", home.notifications, name="notifications"),
     path("security/", home.security, name="security"),

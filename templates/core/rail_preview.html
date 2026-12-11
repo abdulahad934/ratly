@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Preview: product rail{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<p class="cr-preview-note" role="note">Preview only. Visitors see this rail when it is switched on and inside its schedule, and when the Product rail section is on in Dashboard &gt; Homepage.</p>
+{% if rails %}{% include "core/_rail.html" %}{% else %}<p class="cr-preview-note">This rail has no pieces the shop can show yet. Add products that are active and in a visible category.</p>{% endif %}
+{% endblock %}

@@ -1,14 +1,15 @@
 from django.conf import settings
 from django.contrib import messages
-from django.http import HttpResponse
-from django.shortcuts import redirect, render
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from apps.catalog.models import Category, Collection, Product
 from apps.catalog.views import SORTS, with_popularity
 
 from .forms import ContactForm, NewsletterForm
-from .models import Banner, GalleryImage, NewsletterSubscriber, Page
+from . import rails
+from .models import Banner, GalleryImage, NewsletterSubscriber, Page, ProductRail, RailItem
 from .ratelimit import ratelimit
 from .site import site
 
@@ -32,7 +33,32 @@ def home(request):
         "best_sellers": products.filter(is_bestseller=True)[:8] if "best_sellers" in on else [],
         "collections": collections,
         "gallery": GalleryImage.objects.filter(is_active=True)[:6] if "gallery" in on else [],
+        "rails": rails.live() if "rail" in on else [],
     })
+
+
+def rail_piece(request, pk):
+    """The opened piece of a rail: name, price, sizes in stock and the add-to-bag form."""
+    from apps.catalog.views import product_context
+    item = get_object_or_404(RailItem.objects.select_related("rail"), pk=pk)
+    if not (ProductRail.objects.live().filter(pk=item.rail_id).exists() or can_preview(request.user)):
+        raise Http404
+    product = get_object_or_404(Product.objects.visible().for_cards(), pk=item.product_id)
+    siblings = list(item.rail.items.values_list("pk", flat=True))
+    return render(request, "core/_rail_piece.html", {
+        **product_context(product), "item": item, "position": siblings.index(item.pk) + 1, "total": len(siblings)})
+
+
+def can_preview(user):
+    return user.is_authenticated and user.is_staff and user.has_perm("core.view_banner")
+
+
+def rail_preview(request, pk):
+    """Staff see a rail exactly as the shop will, even before it is switched on or scheduled."""
+    if not can_preview(request.user):
+        raise Http404
+    get_object_or_404(ProductRail, pk=pk)
+    return render(request, "core/rail_preview.html", {"rails": rails.one(pk), "rail_pk": pk})
 
 
 @ratelimit("contact", 5, 3600)
