@@ -1,0 +1,15 @@
+<div class="mk-cats" data-cats>
+  <ul class="mk-cats__list" aria-label="Categories">
+    <li><a href="{% url 'catalog:popular' %}" data-cat-go="{{ menu_id }}-you" class="is-active">{% icon "star" 18 %}<span>Categories for you</span></a></li>
+    {% for c in MENU.tree %}<li><a href="{{ c.url }}" data-cat-go="{{ menu_id }}-{{ c.pk }}">{% icon c.icon 18 %}<span>{{ c.name }}</span></a></li>{% endfor %}
+  </ul>
+  <div class="mk-cats__panel" data-cat-panel tabindex="-1">
+    <section id="{{ menu_id }}-you" data-cat-section><h3>Categories for you</h3>
+      <ul class="mk-circles">{% for c in MENU.for_you %}{% include "marketplace/_circle.html" %}{% endfor %}</ul></section>
+    {% for top in MENU.tree %}<section id="{{ menu_id }}-{{ top.pk }}" data-cat-section>
+      <div class="mk-cats__head"><h3>{{ top.name }}</h3><a class="mk-cats__all" href="{{ top.url }}">Browse all</a></div>
+      {% if top.children %}{% for g in top.groups %}{% if g.heading %}<h4 class="mk-cats__group">{{ g.heading }}</h4>{% endif %}<ul class="mk-circles">{% for c in g.items %}{% include "marketplace/_circle.html" %}{% endfor %}</ul>{% endfor %}
+      {% else %}<p class="mk-cats__empty">{% if top.count %}{{ top.count }} product{{ top.count|pluralize }}.{% else %}No products yet.{% endif %} <a href="{{ top.url }}">Open {{ top.name }}</a></p>{% endif %}
+    </section>{% endfor %}
+  </div>
+</div>

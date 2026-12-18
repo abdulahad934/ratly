@@ -1,0 +1,7 @@
+{% extends "accounts/base.html" %}
+{% block account %}<h2>{% if inquiry %}Ask about this product{% else %}Chat with {{ BRAND.name }}{% endif %}</h2>
+{% include "marketplace/_product_line.html" %}
+{% if existing %}<p class="mk-note">You already have an open conversation about this product. <a class="link" href="{{ existing.get_absolute_url }}">Open it</a>, or send this message to add to it.</p>{% endif %}
+<form method="post" enctype="multipart/form-data" class="mk-form" novalidate>{% csrf_token %}<input type="hidden" name="kind" value="{% if inquiry %}inquiry{% else %}chat{% endif %}">{% include "includes/form.html" %}
+<p class="mk-muted mk-small">Our staff answer here and under My account → Messages. Do not send payment details here.</p>
+<button class="mk-btn">Send message</button></form>{% endblock %}

@@ -1,7 +1,8 @@
 from django.urls import path
 
 from . import crud
-from .views import admin, auth, catalog, control, customers, finance, home, marketing, orders, rails, stock
+from .views import (admin, auth, catalog, control, customers, finance, home, marketing, messages, orders, photos,
+                    rails, stock)
 
 app_name = "dashboard"
 urlpatterns = [
@@ -51,6 +52,13 @@ urlpatterns = [
     path("products/<int:pk>/", catalog.product_change, name="product"),
     path("products/<int:pk>/duplicate/", catalog.product_duplicate, name="product_duplicate"),
     path("products/<int:pk>/delete/", catalog.product_delete, name="product_delete"),
+    path("products/<int:pk>/photos/", photos.product_photos, name="product_photos"),
+    path("messages/", messages.centre, name="messages"),
+    path("messages/analytics/", messages.analytics, name="message_analytics"),
+    path("messages/<int:pk>/reply/", messages.reply, name="message_reply"),
+    path("messages/<int:pk>/action/", messages.action, name="message_action"),
+    path("products/<int:pk>/options/", catalog.product_variants, name="product_variants"),
+    path("products/<int:pk>/card-preview/", photos.card_preview, name="card_preview"),
     # Inventory
     path("inventory/", stock.inventory, name="inventory"),
     path("inventory/options/", stock.variant_options, name="variant_options"),

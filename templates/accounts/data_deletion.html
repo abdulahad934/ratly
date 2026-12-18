@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Your sign-in data | {{ BRAND.name }}{% endblock %}
+{% block content %}<div class="page wrap" style="max-width:760px"><h1 class="page-title">Your sign-in data</h1>
+<p>When you sign in with Google or Facebook we receive only your name, email address and that provider's account ID (from Google, also your profile picture). We never post anything or read your messages, contacts or friends.</p>
+<p style="margin-top:12px"><b>Remove the connection:</b> sign in, open <a class="link" href="{% url 'accounts:profile' %}">My details</a> and press "Disconnect". The provider's account ID is deleted straight away.</p>
+<p style="margin-top:12px"><b>Delete your whole account:</b> {% if CONTACT.email %}email <a class="link" href="mailto:{{ CONTACT.email }}">{{ CONTACT.email }}</a>{% else %}<a class="link" href="{% url 'core:contact' %}">contact us</a>{% endif %} from the address on your account. We delete it within 30 days, except order records the law requires us to keep.</p>
+<p style="margin-top:12px">You can also remove {{ BRAND.name }} from your Facebook settings (Apps and websites) or your Google account (Third-party connections).</p></div>{% endblock %}

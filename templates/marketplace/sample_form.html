@@ -1,0 +1,5 @@
+{% extends "accounts/base.html" %}
+{% block account %}<h2>Request a sample</h2>
+{% include "marketplace/_product_line.html" %}
+<p class="mk-note">Sample price: <b>{{ product.sample_price|bdt }}</b> per {{ product.get_unit_display }}, up to {{ product.sample_max_quantity }}. We confirm the total with shipping and how to pay before sending it. Nothing is charged now.</p>
+<form method="post" class="mk-form" novalidate>{% csrf_token %}{% include "includes/form.html" %}<button class="mk-btn">Send sample request</button></form>{% endblock %}

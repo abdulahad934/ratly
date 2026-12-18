@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Card preview: {{ product.name }}</title>
+  {% include "includes/theme.html" %}
+  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+  <link rel="stylesheet" href="{% static 'css/shop.css' %}">
+  <link rel="stylesheet" href="{% static 'css/market.css' %}">
+  <script src="{% static 'js/market.js' %}" defer></script>
+</head>
+<body class="mk mk-card-preview">
+  {% include "includes/market_card.html" %}
+</body>
+</html>

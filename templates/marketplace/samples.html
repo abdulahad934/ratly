@@ -1,0 +1,5 @@
+{% extends "accounts/base.html" %}
+{% block account %}<h2>Sample requests</h2>{% include "marketplace/_box.html" %}
+{% if page.object_list %}<ul class="mk-list">{% for s in page %}<li><a href="{% url 'marketplace:sample' s.pk %}"><span><b>{{ s.product_name }}</b><small class="mk-muted">{% if s.options %}{{ s.options }} · {% endif %}{{ s.quantity }} × {{ s.unit_price|bdt }} · {% if box == "selling" %}from {{ s.buyer.first_name|default:"a buyer" }}{% else %}{{ s.seller_name }}{% endif %}</small></span><span class="mk-list__end"><span class="mk-state mk-state--{{ s.status }}">{{ s.get_status_display }}</span><small class="mk-muted">{{ s.created_at|date:"j M Y" }}</small></span></a></li>{% endfor %}</ul>
+{% include "includes/pager.html" %}
+{% else %}<p class="mk-muted">{% if box == "selling" %}No sample requests yet.{% else %}No sample requests yet. Products that offer samples show Get sample on their page.{% endif %}</p>{% endif %}{% endblock %}

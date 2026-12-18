@@ -1,0 +1,4 @@
+{% extends "accounts/base.html" %}
+{% block account %}<p><a class="link" href="{% url 'marketplace:inbox' %}">← Messages</a></p><h2>Notifications</h2>
+{% if page.object_list %}<ul class="mk-list">{% for n in page %}<li><a href="{{ n.conversation.get_absolute_url }}"><span><b>{{ n.text }}</b><small class="mk-muted">{{ n.get_kind_display }}</small></span><span class="mk-list__end">{% if not n.read_at %}<span class="mk-badge">New</span>{% endif %}<small class="mk-muted">{{ n.created_at|date:"j M, g:i A" }}</small></span></a></li>{% endfor %}</ul>{% include "includes/pager.html" %}
+{% else %}<p class="mk-muted">No notifications yet.</p>{% endif %}{% endblock %}

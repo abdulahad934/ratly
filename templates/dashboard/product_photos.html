@@ -1,0 +1,45 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block subtitle %}<p class="sub">{{ formset.forms|length }} photo{{ formset.forms|length|pluralize }} · the first photo is the main photo on the product card</p>{% endblock %}
+{% block actions %}<a class="btn btn--small btn--outline" href="{% url 'dashboard:product' product.pk %}">{% icon "pencil" 16 %}Product details</a>{% if product.status == "active" %}<a class="btn btn--small btn--outline" href="{{ product.get_absolute_url }}" target="_blank" rel="noopener">{% icon "external-link" 16 %}View in shop</a>{% endif %}{% endblock %}
+{% block scripts %}<script src="{% static 'js/gallery.js' %}" defer></script>{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}{{ formset.management_form }}
+{% if formset.non_form_errors or upload.errors %}<div class="alert alert--error" role="alert">{% for e in formset.non_form_errors %}<p>{{ e }}</p>{% endfor %}{% for e in upload.new_images.errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+<div class="grid-2-1">
+<div class="stack">
+  <section class="card"><div class="card__head"><h2>Photos</h2></div>
+    <p class="hint">Drag photos to change their order, or use the arrow buttons. Recommended order: main photo, front, side, back, close-up, features, packaging, in use.</p>
+    {% if formset.forms %}
+    <ol class="gallery" data-sortable aria-label="Photo order">
+      {% for f in formset %}{% with img=f.instance %}
+      <li class="gallery__item{% if f.errors %} has-error{% endif %}" draggable="true" data-item>
+        {% for h in f.hidden_fields %}{{ h }}{% endfor %}
+        <div class="gallery__photo"><img src="{{ img.image|thumb:400 }}" alt="" loading="lazy"><span class="gallery__main" data-main-badge>Main photo</span><span class="gallery__num" data-num>{{ forloop.counter }}</span></div>
+        <div class="gallery__fields">
+          <div class="gallery__row">
+            <label class="check"><input type="radio" name="primary" value="{{ img.pk }}" data-primary{% if forloop.first %} checked{% endif %}> <span>Main photo</span></label>
+            <span class="gallery__move"><button type="button" class="icon-btn icon-btn--small" data-move="-1" aria-label="Move photo {{ forloop.counter }} earlier">{% icon "chevron-left" 16 %}</button><button type="button" class="icon-btn icon-btn--small" data-move="1" aria-label="Move photo {{ forloop.counter }} later">{% icon "chevron-right" 16 %}</button></span>
+          </div>
+          {% include "dashboard/_field.html" with f=f.view %}
+          {% include "dashboard/_field.html" with f=f.alt_text %}
+          {% include "dashboard/_field.html" with f=f.image %}
+          <label class="check gallery__remove">{{ f.DELETE }} <span>Remove this photo</span></label>
+          {% for e in f.non_field_errors %}<small class="error">{{ e }}</small>{% endfor %}
+        </div>
+      </li>{% endwith %}{% endfor %}
+    </ol>
+    {% else %}<p class="empty">No photos yet. Add some below.</p>{% endif %}
+  </section>
+  <section class="card"><h2>Add photos</h2>
+    <div class="dropzone{% if upload.new_images.errors %} has-error{% endif %}" data-dropzone><span class="dropzone__icon">{% icon "image-plus" 28 %}</span><p><b>Drag photos here</b> or <label class="link" for="{{ upload.new_images.id_for_label }}">choose files</label></p><small class="help">{{ upload.new_images.help_text }} Up to {{ max_photos }} photos per product.</small>{{ upload.new_images }}<ul class="dropzone__preview" data-preview></ul></div>
+  </section>
+</div>
+<div class="stack sticky-side">
+  <section class="card"><div class="card__head"><h2>Card preview</h2></div>
+    <div class="seg" role="group" aria-label="Preview size"><button type="button" class="seg__btn is-on" data-preview-size="desktop" aria-pressed="true">Desktop</button><button type="button" class="seg__btn" data-preview-size="mobile" aria-pressed="false">Phone</button></div>
+    <div class="card-preview" data-preview-frame><iframe src="{% url 'dashboard:card_preview' product.pk %}" title="Product card preview" loading="lazy"></iframe></div>
+    <p class="hint">Shows the saved photos. Use the arrows or dots in the preview to try the slider.</p>
+  </section>
+  <div class="savebar"><button class="btn btn--block">Save photos</button><button class="btn btn--outline btn--block" name="arrange" value="1">Arrange by view and save</button><a class="btn btn--outline btn--block" href="{% url 'dashboard:product' product.pk %}">Back to product</a></div>
+</div></div></form>
+{% endblock %}

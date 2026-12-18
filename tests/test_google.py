@@ -202,11 +202,16 @@ class CustomerGoogleTests(GoogleTestCase):
         self.assertTrue(Client().login(username="nadia@gmail.com", password="Long-pass-2026!"))
 
     def test_buttons_show_only_when_configured(self):
-        for name in ("accounts:login", "accounts:register", "dashboard:login"):
+        start = f'action="{reverse("accounts:google_start")}"'
+        for name in ("accounts:register", "dashboard:login"):
             self.assertContains(self.client.get(reverse(name)), 'class="gsi"')
+        self.assertContains(self.client.get(reverse("accounts:login")), start)  # the round button on Sign In
+        self.assertContains(self.client.get(reverse("accounts:login")), 'aria-label="Sign in with Google"')
         with self.settings(GOOGLE_OAUTH={"client_id": "", "client_secret": ""}):
-            for name in ("accounts:login", "accounts:register"):
-                self.assertNotContains(self.client.get(reverse(name)), 'class="gsi"')
+            self.assertNotContains(self.client.get(reverse("accounts:register")), 'class="gsi"')
+            login = self.client.get(reverse("accounts:login"))
+            self.assertNotContains(login, start)
+            self.assertContains(login, "Google sign-in is not available yet")
             self.assertContains(self.client.get(reverse("dashboard:login")), "pending configuration")
             response = self.client.post(reverse("accounts:google_start"), {"mode": "customer"})
             self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
@@ -256,6 +261,11 @@ class AdminGoogleTests(GoogleTestCase):
         self.assertRedirects(response, "/dashboard/orders/", fetch_redirect_response=False)
         self.assertEqual(self.signed_in(client), str(staff.pk))
         self.assertEqual(client.get(reverse("dashboard:orders")).status_code, 200)
+        # Even approved, staff cannot sign in from the customer Google button: customer sign-in stays separate.
+        client = Client()
+        self.google(client)
+        self.assertIsNone(self.signed_in(client))
+        self.assertEqual(self.last_event().detail, "Google: staff on customer page")
         staff.refresh_from_db()
         self.assertEqual(list(staff.groups.values_list("name", flat=True)), ["Order Manager"])  # role unchanged
         self.assertFalse(staff.is_superuser)

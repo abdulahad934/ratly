@@ -5,7 +5,7 @@ from apps.catalog.models import Product, ProductVariant
 
 from .models import Cart, CartItem, WishlistItem
 
-MAX_PER_ITEM = 10
+MAX_PER_ITEM = Product.RETAIL_MAX  # retail products; wholesale products allow Product.WHOLESALE_MAX
 
 
 def get_cart(request, create=False):
@@ -25,9 +25,29 @@ def get_cart(request, create=False):
 def cart_items(cart):
     if cart is None:
         return []
-    return list(cart.items.select_related(
-        "variant__product__category__parent", "variant__size", "variant__color", "variant__inventory",
-    ).prefetch_related("variant__product__images"))
+    items = list(cart.items.select_related(
+        "variant__product__category__parent", "variant__size", "variant__color",
+        "variant__inventory",
+    ).prefetch_related("variant__product__images", "variant__product__price_tiers"))
+    # Wholesale tiers and the minimum order count all options of a product together.
+    per_product = {}
+    for item in items:
+        per_product[item.variant.product_id] = per_product.get(item.variant.product_id, 0) + item.quantity
+    for item in items:
+        item.product_quantity = per_product[item.variant.product_id]
+    return items
+
+
+def moq_problem(items):
+    """The first product in the bag below its minimum order quantity, as a message ("" if none)."""
+    seen = set()
+    for item in items:
+        product = item.variant.product
+        if product.pk not in seen and item.product_quantity < product.moq:
+            return (f"{product.name} has a minimum order of {product.moq} {product.get_unit_display()}"
+                    f"{'s' if product.moq > 1 else ''} (all options together). You have {item.product_quantity}.")
+        seen.add(product.pk)
+    return ""
 
 
 def is_sellable(variant):
@@ -46,11 +66,19 @@ def set_quantity(cart, variant, quantity, add=False):
     """Set (or add to) the quantity of a variant. Returns (saved quantity, message)."""
     item = CartItem.objects.filter(cart=cart, variant=variant).first()
     wanted = quantity + (item.quantity if item and add else 0)
-    allowed = min(wanted, variant.stock, MAX_PER_ITEM)
+    product = variant.product
+    allowed = min(wanted, variant.stock, product.max_quantity)
     if not is_sellable(variant) or allowed < 1:
         if item and (not add or not is_sellable(variant)):
             item.delete()
         return 0, "Sorry, this item is out of stock." if wanted > 0 else ""
+    others = (CartItem.objects.filter(cart=cart, variant__product=product).exclude(variant=variant)
+              .aggregate(n=Sum("quantity"))["n"] or 0)
+    if allowed + others < product.moq:
+        unit = product.get_unit_display() + ("s" if product.moq > 1 else "")
+        if wanted + others >= product.moq:  # enough was asked for, but not enough is in stock
+            return 0, f"Sorry, there is not enough stock to meet the minimum order of {product.moq} {unit}."
+        return 0, f"The minimum order for {product.name} is {product.moq} {unit} (all options together)."
     CartItem.objects.update_or_create(cart=cart, variant=variant, defaults={"quantity": allowed})
     if allowed < wanted:
         return allowed, f"You can have at most {allowed} of this item in your bag."

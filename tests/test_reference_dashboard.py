@@ -8,7 +8,7 @@ from apps.orders.models import Order
 
 from .test_admin_panel import LedgerTestCase
 
-MENU = ["Dashboard", "Orders", "Products", "Customers", "Sales &amp; Reports", "Marketing", "Promotions",
+MENU = ["Dashboard", "Orders", "Products", "Customers", "Messages", "Quotations &amp; Samples", "Sales &amp; Reports", "Marketing", "Promotions",
         "Content Management", "Payments &amp; Payouts", "Shipping &amp; Delivery", "Returns &amp; Refunds",
         "Reviews &amp; Ratings", "User &amp; Access Control", "Settings"]
 

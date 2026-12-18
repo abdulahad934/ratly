@@ -154,6 +154,10 @@ def callback(request):
         return _refuse(request, mode, "This account is blocked. Please contact the shop.", user, email,
                        "Google: blocked account")
     if user is not None and user.is_staff:
+        if mode != "admin":
+            # Customer sign-in never opens a staff account: staff use the staff sign-in page.
+            return _refuse(request, mode, "Staff accounts cannot use customer Google sign-in. Please use Staff "
+                                          "sign in.", user, email, "Google: staff on customer page")
         return _staff_sign_in(request, mode, user, link, sub, email, info, flow.get("next", ""))
     if mode == "admin":
         what = "is a customer account" if user else "is not a staff account"
@@ -251,8 +255,9 @@ def _connect(request, sub, email, info):
 @require_POST
 @login_required
 def disconnect(request):
+    from .social import other_sign_in_methods
     user = request.user
-    if not user.has_usable_password():
+    if not other_sign_in_methods(user, "google"):
         messages.error(request, "Set a password first, otherwise you could not sign in any more.")
         return redirect("accounts:password")
     GoogleAccount.objects.filter(user=user).delete()

@@ -195,7 +195,7 @@ def homepage(request):
         "collections": Collection.objects.filter(is_featured=True).count(),
         "gallery": GalleryImage.objects.filter(is_active=True).count(),
     }
-    descriptions = {key: text for key, _, text in home_sections.SECTIONS}
+    descriptions = {key: text for key, _, text, _ in home_sections.SECTIONS}
     rows = [{**item, "label": home_sections.LABELS[item["key"]], "text": descriptions[item["key"]],
              "count": counts.get(item["key"])} for item in home_sections.clean(s.home_sections)]
     return page(request, "dashboard/homepage.html", "homepage", "Homepage", {"rows": rows, "settings": s},

@@ -7,12 +7,13 @@ charges here, then restart the website. Nothing else needs editing.
 """
 
 BRAND = {
-    "name": "FASHION STORE",
-    "slogan": "Everyday style for all of Bangladesh",
+    "name": "AVENZO",
+    "slogan": "Gadgets, electronics and consumer products, sold directly by AVENZO",
     # Optional logo image: put it in static/img/ and write e.g. "img/logo.svg".
     # Leave empty to show the brand name as text.
-    "logo": "",
-    "description": "Fashion for women, men and kids, with footwear and accessories, delivered across Bangladesh.",
+    "logo": "img/avenzo-logo.svg",
+    "description": ("Smart gadgets, electronics, shoes, bags, watches and innovative consumer products, "
+                    "at retail and wholesale prices, delivered across Bangladesh."),
     # Order numbers start with this (letters only, keep it short).
     "order_prefix": "FS",
 }

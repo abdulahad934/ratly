@@ -28,9 +28,19 @@ class HomepageControlTests(LedgerTestCase):
         self.assertContains(self.client.get(reverse("dashboard:homepage")), "Homepage sections")
 
     def test_unknown_keys_are_ignored_and_missing_sections_are_added(self):
-        cleaned = home_sections.clean([{"key": "evil", "on": True}, {"key": "hero", "on": True}])
+        cleaned = home_sections.clean([{"key": "evil", "on": True}, {"key": "hero", "on": True},
+                                       {"key": "shop_catalogue", "on": True}, {"key": "market_power", "on": False}])
         self.assertEqual(cleaned[0], {"key": "hero", "on": True})
+        self.assertEqual(cleaned[1], {"key": "shop_catalogue", "on": True})
+        self.assertEqual(cleaned[2], {"key": "market_power", "on": False})
         self.assertEqual({c["key"] for c in cleaned}, set(home_sections.KEYS))
+        # Sections the saved layout did not know about are added switched off.
+        self.assertIn({"key": "gallery", "on": False}, cleaned)
+
+    def test_a_layout_saved_before_the_marketplace_shows_the_marketplace_homepage(self):
+        old = [{"key": "hero", "on": True}, {"key": "gallery", "on": True}]
+        self.assertEqual(home_sections.clean(old), home_sections.default())
+        self.assertEqual(home_sections.enabled(old)[0], "shop_hero")
 
     def test_staff_without_banner_rights_cannot_change_the_homepage(self):
         self.client.force_login(self.member("Order Manager"))

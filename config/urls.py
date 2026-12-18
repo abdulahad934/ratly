@@ -32,6 +32,7 @@ urlpatterns = [
     path("newsletter/", include("apps.marketing.urls")),
     path("api/", include(router.urls)),
     path("sitemap.xml", sitemap, {"sitemaps": sitemaps}, name="django.contrib.sitemaps.views.sitemap"),
+    path("", include("apps.marketplace.urls")),
     path("", include("apps.core.urls")),
     path("", include("apps.catalog.urls")),
     path("", include("apps.cart.urls")),

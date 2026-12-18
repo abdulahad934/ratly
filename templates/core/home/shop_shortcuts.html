@@ -1,0 +1,3 @@
+{% if shortcuts %}<nav class="sh-shortcuts mk-wrap" aria-label="Shortcuts">
+  <ul>{% for s in shortcuts %}<li><a href="{{ s.url }}"><span class="sh-shortcuts__icon">{% icon s.icon 22 %}</span><span><b>{{ s.title }}</b><small>{{ s.note }}</small></span></a></li>{% endfor %}</ul>
+</nav>{% endif %}

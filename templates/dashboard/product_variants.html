@@ -1,0 +1,25 @@
+{% extends "dashboard/base.html" %}
+{% block actions %}<a class="btn btn--small btn--outline" href="{% url 'dashboard:product' product.pk %}">{% icon "pencil" 16 %}Product details</a>{% if product.status == "active" %}<a class="btn btn--small btn--outline" href="{{ product.get_absolute_url }}" target="_blank" rel="noopener">{% icon "external-link" 16 %}View in shop</a>{% endif %}{% endblock %}
+{% block content %}
+<form method="post" novalidate>{% csrf_token %}
+<section class="card"><h2>Options</h2>
+<p class="hint">Each row is one option a buyer can pick and you can stock. Put colour and size in their columns, and anything else in Other options as <b>Name: value</b> separated by semicolons, for example <code>Storage: 256 GB; Model: Pro</code>. The price difference is added to every quantity tier (use a minus for cheaper options). The photo is shown when a buyer picks the option (add photos in the photo manager first). Empty rows are ignored.</p>
+{{ formset.management_form }}{% if formset.non_form_errors %}<div class="alert alert--error" role="alert">{% for e in formset.non_form_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+<div class="table-wrap"><table class="table table--compact edit-table variants-table"><caption class="sr-only">Options</caption>
+<thead><tr><th>Colour</th><th>Size</th><th>Other options</th><th>SKU</th><th>Price difference (BDT)</th><th>Photo</th><th>Barcode</th><th class="r">Stock</th><th class="r">Remove</th></tr></thead><tbody>
+{% for f in formset %}<tr>{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+<td class="c-col">{{ f.color }}{% for e in f.color.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+<td class="c-size">{{ f.size }}</td>
+<td class="c-other">{{ f.other }}{% for e in f.other.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+<td class="c-sku">{{ f.own_sku }}{% if f.instance.pk and not f.instance.own_sku %}<small class="help">{{ f.instance.sku }}</small>{% endif %}</td>
+<td class="c-price">{{ f.price_adjustment }}{% for e in f.price_adjustment.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+<td class="c-photo">{{ f.image }}</td>
+<td class="c-code">{{ f.barcode }}</td>
+<td class="r c-stock">{% if can_stock %}{{ f.stock }}{% else %}{{ f.instance.stock }}{% endif %}{% for e in f.stock.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+<td class="r">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>
+{% for e in f.non_field_errors %}<tr><td colspan="9"><small class="error">{{ e }}</small></td></tr>{% endfor %}{% endfor %}
+</tbody></table></div>
+<p class="hint">Changing stock records a correction in the main warehouse. Removing an option also removes it from shopping carts; past orders keep their own copy. Save with empty rows filled in to add up to 3 options at a time.</p>
+</section>
+<div class="savebar savebar--inline"><button class="btn">Save options</button><a class="btn btn--outline" href="{% url 'dashboard:product' product.pk %}">Back to product</a></div>
+</form>{% endblock %}

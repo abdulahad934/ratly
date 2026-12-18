@@ -1,0 +1,4 @@
+{% if missing %}<section class="mk-wrap mk-staff-note" role="note" aria-label="Note for staff">
+  <p><b>Only staff can see this.</b> The homepage is waiting for:</p>
+  <ul>{% for text, url, action in missing %}<li>{{ text }} <a class="link" href="{{ url }}">{{ action }}</a></li>{% endfor %}</ul>
+</section>{% endif %}

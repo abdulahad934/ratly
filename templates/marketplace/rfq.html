@@ -1,0 +1,18 @@
+{% extends "accounts/base.html" %}
+{% block account %}<p><a class="link" href="{% url 'marketplace:rfqs' %}{% if not as_buyer %}?box=selling{% endif %}">← All quotation requests</a></p>
+<div class="mk-panel__row"><h2>{{ rfq.title }}</h2><span class="mk-state mk-state--{% if rfq.status == 'open' %}active{% else %}closed{% endif %}">{{ rfq.get_status_display }}</span></div>
+{% include "marketplace/_product_line.html" with product=rfq.product %}
+<dl class="mk-facts"><div><dt>Quantity</dt><dd>{{ rfq.quantity }} {{ rfq.unit }}{{ rfq.quantity|pluralize }}</dd></div><div><dt>Target unit price</dt><dd>{% if rfq.target_price is not None %}{{ rfq.target_price|bdt }}{% else %}Not given{% endif %}</dd></div><div><dt>Deliver to</dt><dd>{{ rfq.deliver_to }}</dd></div><div><dt>Needed by</dt><dd>{{ rfq.needed_by|date:"j M Y"|default:"Not given" }}</dd></div><div><dt>Sent</dt><dd>{{ rfq.created_at|date:"j M Y" }}</dd></div><div><dt>Sent to</dt><dd>{{ BRAND.name }}</dd></div></dl>
+<div class="mk-panel"><h3>Details</h3><p>{{ rfq.details|linebreaksbr }}</p></div>
+{% if as_buyer %}
+  <h3 class="mk-h3">Quotes</h3>
+  {% if quotes %}<ul class="mk-quotes">{% for q in quotes %}<li class="mk-panel{% if q.accepted %} is-accepted{% endif %}"><div class="mk-panel__row"><div><b>{{ q.seller_name }}</b><p class="mk-muted">Ready in {{ q.lead_time_days }} day{{ q.lead_time_days|pluralize }}{% if q.valid_until %} · valid until {{ q.valid_until|date:"j M Y" }}{% endif %}</p></div><div class="mk-quote__price"><b>{{ q.unit_price|bdt }}</b><small>per {{ rfq.unit }} · total {{ q.total|bdt }}</small></div></div>{% if q.note %}<p>{{ q.note|linebreaksbr }}</p>{% endif %}
+    {% if q.accepted %}<p class="mk-verified">You accepted this quote.</p>{% elif rfq.status == "open" %}<form method="post" action="{% url 'marketplace:quote_accept' q.pk %}" data-confirm="Accept this quote? The request will close and a conversation with us will open.">{% csrf_token %}<button class="mk-btn mk-btn--small">Accept quote</button></form>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="mk-muted">No quote yet. Our quote will appear here.</p>{% endif %}
+  {% if rfq.status == "open" %}<form method="post" action="{% url 'marketplace:rfq_close' rfq.pk %}" data-confirm="Close this request? We will no longer send a quote.">{% csrf_token %}<button class="mk-btn mk-btn--outline mk-btn--small">Close request</button></form>{% endif %}
+{% else %}
+  <p class="mk-muted">Buyer: {{ rfq.buyer.first_name|default:"a buyer" }}</p>
+  {% if quote and quote.accepted %}<p class="mk-note">The buyer accepted your quote. Continue in Messages.</p>
+  {% elif rfq.status == "open" %}<h3 class="mk-h3">{% if quote %}Update your quote{% else %}Send a quote{% endif %}</h3><form method="post" class="mk-form" novalidate>{% csrf_token %}{% include "includes/form.html" %}<button class="mk-btn">{% if quote %}Update quote{% else %}Send quote{% endif %}</button></form>
+  {% else %}<p class="mk-note">This request is closed.</p>{% endif %}
+{% endif %}{% endblock %}

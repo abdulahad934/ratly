@@ -85,6 +85,7 @@ SECTIONS = [
     ("Brand", ["brand_name", "slogan", "description", "logo", "favicon", "order_prefix"]),
     ("Colours", [f"color_{k}" for k in COLOR_KEYS]),
     ("Storefront text", ["announcements", "footer_text"]),
+    ("Homepage", ["hero_autoplay", "app_store_url", "play_store_url"]),
     ("Contact and social media", ["contact_phone", "contact_email", "contact_address", "contact_hours", "facebook",
                                   "instagram", "youtube", "tiktok", "whatsapp"]),
     ("Search engines", ["seo_title", "seo_description", "share_image"]),

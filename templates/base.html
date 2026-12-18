@@ -15,27 +15,39 @@
   {% include "includes/theme.html" %}
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/shop.css' %}">
+  <link rel="stylesheet" href="{% static 'css/market.css' %}">
   <script src="{% static 'js/shop.js' %}" defer></script>
+  <script src="{% static 'js/market.js' %}" defer></script>
   <script src="{% static 'js/motion.js' %}" defer></script>
   {% if TRACKING.pixel or TRACKING.ga %}<script src="{% static 'js/tracking.js' %}" defer></script>{% endif %}
 </head>
-<body data-gsap="{% static 'vendor/gsap.min.js' %}" data-scrolltrigger="{% static 'vendor/ScrollTrigger.min.js' %}" data-lenis="{% static 'vendor/lenis.min.js' %}"{% if TRACKING.pixel %} data-pixel="{{ TRACKING.pixel }}"{% endif %}{% if TRACKING.ga %} data-ga="{{ TRACKING.ga }}"{% endif %}>
+<body class="mk"{% if CARD_AUTOPLAY %} data-card-autoplay="on"{% endif %} data-gsap="{% static 'vendor/gsap.min.js' %}" data-scrolltrigger="{% static 'vendor/ScrollTrigger.min.js' %}" data-lenis="{% static 'vendor/lenis.min.js' %}"{% if TRACKING.pixel %} data-pixel="{{ TRACKING.pixel }}"{% endif %}{% if TRACKING.ga %} data-ga="{{ TRACKING.ga }}"{% endif %}>
 {% if PREVIEW_MODE %}<div class="preview-bar" role="note">Preview website: for viewing only. Orders and payments are switched off.</div>{% endif %}
 <a class="skip" href="#main">Skip to content</a>
 {% include "includes/header.html" %}
 
 <main id="main">{% block content %}{% endblock %}</main>
 
-<footer class="footer"><div class="wrap">
-  <div class="footer__grid">
-    <div><a class="logo" href="{% url 'core:home' %}">{% include "includes/logo.html" %}</a><p>{{ BRAND.footer_text|default:BRAND.slogan }}</p></div>
-    <div><h2>Shop</h2><ul>{% for c in nav_categories %}<li><a href="{{ c.get_absolute_url }}">{{ c.name }}</a></li>{% endfor %}<li><a href="{% url 'catalog:best' %}">Best Sellers</a></li><li><a href="{% url 'catalog:sale' %}">Sale</a></li></ul></div>
-    <div><h2>Help</h2><ul><li><a href="{% url 'orders:track' %}">Track your order</a></li><li><a href="{% url 'core:delivery' %}">Delivery</a></li><li><a href="{% url 'core:returns' %}">Returns and refunds</a></li><li><a href="{% url 'core:size_guide' %}">Size guide</a></li><li><a href="{% url 'core:contact' %}">Contact us</a></li></ul></div>
-    <div><h2>About</h2><ul><li><a href="{% url 'core:about' %}">Our story</a></li><li><a href="{% url 'core:privacy' %}">Privacy policy</a></li><li><a href="{% url 'core:terms' %}">Terms and conditions</a></li><li><a href="{% url 'accounts:dashboard' %}">My account</a></li></ul></div>
-    <div><h2>Contact</h2><ul><li>{{ CONTACT.phone }}</li><li><a href="mailto:{{ CONTACT.email }}">{{ CONTACT.email }}</a></li><li>{{ CONTACT.address }}</li><li>{{ CONTACT.hours }}</li>
-      {% if CONTACT.facebook %}<li><a href="{{ CONTACT.facebook }}" rel="noopener">Facebook</a></li>{% endif %}{% if CONTACT.instagram %}<li><a href="{{ CONTACT.instagram }}" rel="noopener">Instagram</a></li>{% endif %}{% if CONTACT.youtube %}<li><a href="{{ CONTACT.youtube }}" rel="noopener">YouTube</a></li>{% endif %}{% if CONTACT.tiktok %}<li><a href="{{ CONTACT.tiktok }}" rel="noopener">TikTok</a></li>{% endif %}{% if CONTACT.whatsapp %}<li><a href="{{ CONTACT.whatsapp }}" rel="noopener">WhatsApp</a></li>{% endif %}</ul></div>
+<footer class="mk-footer"><div class="mk-wrap">
+  <div class="mk-footer__grid{% if APP.ios or APP.android %} mk-footer__grid--app{% endif %}">
+    <div class="mk-footer__brand">
+      <a class="mk-logo mk-logo--small" href="{% url 'core:home' %}">{% include "includes/logo.html" %}</a>
+      {% if BRAND.footer_text %}<p class="mk-footer__line">{{ BRAND.footer_text }}</p>{% endif %}
+      <ul class="mk-footer__contact">
+        {% if CONTACT.address %}<li>{% icon "map-pin" 16 %}<span>{{ CONTACT.address }}</span></li>{% endif %}
+        {% if CONTACT.phone %}<li>{% icon "phone" 16 %}<span><a href="tel:{{ CONTACT.phone|cut:' '|cut:'-' }}">{{ CONTACT.phone }}</a>{% if CONTACT.hours %}<small>{{ CONTACT.hours }}</small>{% endif %}</span></li>{% elif CONTACT.hours %}<li>{% icon "clock" 16 %}<span>{{ CONTACT.hours }}</span></li>{% endif %}
+        {% if CONTACT.email %}<li>{% icon "mail" 16 %}<a href="mailto:{{ CONTACT.email }}">{{ CONTACT.email }}</a></li>{% endif %}
+      </ul>
+      {% if CONTACT.facebook or CONTACT.instagram or CONTACT.youtube or CONTACT.tiktok or CONTACT.whatsapp %}<p class="mk-footer__follow">Follow us</p>
+      <div class="mk-footer__social">{% if CONTACT.facebook %}<a href="{{ CONTACT.facebook }}" rel="noopener">Facebook</a>{% endif %}{% if CONTACT.instagram %}<a href="{{ CONTACT.instagram }}" rel="noopener">Instagram</a>{% endif %}{% if CONTACT.youtube %}<a href="{{ CONTACT.youtube }}" rel="noopener">YouTube</a>{% endif %}{% if CONTACT.tiktok %}<a href="{{ CONTACT.tiktok }}" rel="noopener">TikTok</a>{% endif %}{% if CONTACT.whatsapp %}<a href="{{ CONTACT.whatsapp }}" rel="noopener">WhatsApp</a>{% endif %}</div>{% endif %}
+    </div>
+    <div><h2>Shop</h2><ul>{% for c in MENU.tree %}{% if c.count %}<li><a href="{{ c.url }}">{{ c.name }}</a></li>{% endif %}{% endfor %}<li><a href="{% url 'catalog:new' %}">New arrivals</a></li><li><a href="{% url 'catalog:sale' %}">Deals</a></li></ul></div>
+    <div><h2>Customer care</h2><ul><li><a href="{% url 'core:contact' %}">Help center</a></li><li><a href="{% url 'orders:track' %}">Track your order</a></li><li><a href="{% url 'accounts:orders' %}">My orders</a></li><li><a href="{% url 'core:delivery' %}">Delivery information</a></li><li><a href="{% url 'core:returns' %}">Returns &amp; refunds</a></li><li><a href="{% url 'core:contact' %}">Contact us</a></li></ul></div>
+    <div><h2>About {{ BRAND.name }}</h2><ul><li><a href="{% url 'core:about' %}">About us</a></li><li><a href="{% url 'core:terms' %}">Terms &amp; conditions</a></li><li><a href="{% url 'core:privacy' %}">Privacy policy</a></li><li><a href="{% url 'accounts:dashboard' %}">My account</a></li></ul></div>
+    {% if APP.ios or APP.android %}<div><h2>Get the app</h2><ul class="mk-footer__apps">{% if APP.ios %}<li><a href="{{ APP.ios }}" rel="noopener">App Store</a></li>{% endif %}{% if APP.android %}<li><a href="{{ APP.android }}" rel="noopener">Google Play</a></li>{% endif %}</ul></div>{% endif %}
   </div>
-  <div class="footer__end"><span>&copy; {% now "Y" %} {{ BRAND.name }}</span><ul class="footer__methods" aria-label="Payment methods"><li>Cash on Delivery</li><li>bKash</li><li>Nagad</li></ul></div>
+  {% if PAY_METHODS %}<div class="mk-footer__pay"><h2>Payment methods</h2><ul class="mk-footer__methods" aria-label="Payment methods">{% for m in PAY_METHODS %}<li>{{ m }}</li>{% endfor %}</ul></div>{% endif %}
+  <div class="mk-footer__end"><span>&copy; {% now "Y" %} {{ BRAND.name }}. All rights reserved.</span></div>
 </div></footer>
 
 {% include "includes/menu.html" %}

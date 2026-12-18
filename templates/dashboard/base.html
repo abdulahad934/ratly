@@ -8,7 +8,7 @@
 <script src="{% static 'js/dash-theme.js' %}"></script>
 <link rel="preload" href="{% static 'fonts/instrument.woff2' %}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{% static 'css/base.css' %}"><link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
-<script src="{% static 'vendor/htmx.min.js' %}" defer></script><script src="{% static 'js/dashboard.js' %}" defer></script>
+<script src="{% static 'vendor/htmx.min.js' %}" defer></script><script src="{% static 'js/dashboard.js' %}" defer></script>{% block scripts %}{% endblock %}
 </head>
 <body class="dash-body" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 {% if PREVIEW_MODE %}<div class="preview-bar" role="note">Preview website: orders, payments, couriers and text messages are switched off. Uploaded photos are lost when the preview restarts.</div>{% endif %}

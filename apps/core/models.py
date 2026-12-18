@@ -11,6 +11,16 @@ def validate_link(value):
         raise ValidationError("Use a page on this site such as /shop/women/ or a full https:// link.")
 
 
+class BannerQuerySet(models.QuerySet):
+    def live(self, now=None):
+        """Visible and inside its schedule (an empty start or end means no limit)."""
+        from django.utils import timezone
+        now = now or timezone.now()
+        return (self.filter(is_active=True)
+                .filter(models.Q(starts_at__isnull=True) | models.Q(starts_at__lte=now))
+                .filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now)))
+
+
 class Banner(models.Model):
     class Placement(models.TextChoices):
         HERO = "hero", "Homepage hero slide"
@@ -20,6 +30,7 @@ class Banner(models.Model):
     class Tone(models.TextChoices):
         DARK = "dark", "Dark text (for light photos)"
         LIGHT = "light", "Light text (for dark photos)"
+        NONE = "none", "No text (the picture already has its own words)"
 
     placement = models.CharField(max_length=10, choices=Placement, default=Placement.HERO)
     eyebrow = models.CharField("small text above title", max_length=60, blank=True)
@@ -27,10 +38,17 @@ class Banner(models.Model):
     subtitle = models.CharField(max_length=200, blank=True)
     button_text = models.CharField(max_length=30, default="Shop now")
     link = models.CharField(max_length=200, default="/new-arrivals/", validators=[validate_link])
-    image = SafeImageField(upload_to="banners", help_text="Wide photo (2200 x 1100). Editorial panels: tall photo (1200 x 1500).")
-    text_tone = models.CharField(max_length=5, choices=Tone, default=Tone.DARK)
+    image = SafeImageField("desktop picture", upload_to="banners", help_text=(
+        "Hero slides: wide picture, 2160 x 600 (18:5). Editorial panels: tall photo (1200 x 1500)."))
+    mobile_image = SafeImageField("mobile picture", upload_to="banners", blank=True, help_text=(
+        "Optional, hero slides only: shown on phones, 1200 x 600 (2:1). Empty: the desktop picture is used."))
+    text_tone = models.CharField("text on the picture", max_length=5, choices=Tone, default=Tone.DARK)
     is_active = models.BooleanField("visible", default=True)
-    order = models.PositiveSmallIntegerField(default=0)
+    order = models.PositiveSmallIntegerField(default=0, help_text="Lower numbers show first.")
+    starts_at = models.DateTimeField("show from", null=True, blank=True, help_text="Empty: straight away.")
+    ends_at = models.DateTimeField("show until", null=True, blank=True, help_text="Empty: until you switch it off.")
+
+    objects = BannerQuerySet.as_manager()
 
     class Meta:
         ordering = ["placement", "order", "id"]
@@ -194,6 +212,13 @@ class SiteSettings(models.Model):
     tiktok = models.CharField(max_length=200, blank=True, validators=[validate_https])
     whatsapp = models.CharField(max_length=200, blank=True, validators=[validate_https],
                                 help_text="e.g. https://wa.me/8801XXXXXXXXX")
+    # Homepage
+    hero_autoplay = models.BooleanField("hero slider moves on by itself", default=True, help_text=(
+        "Every 6 seconds, with a pause button. It never moves for visitors who ask their device for less motion."))
+    app_store_url = models.CharField("App Store link", max_length=200, blank=True, validators=[validate_https],
+                                     help_text="Only if the shop has its own iPhone app. Empty: no app area in the footer.")
+    play_store_url = models.CharField("Google Play link", max_length=200, blank=True, validators=[validate_https],
+                                      help_text="Only if the shop has its own Android app.")
     # Search engines
     seo_title = models.CharField("homepage title", max_length=70, blank=True)
     seo_description = models.CharField("homepage description", max_length=160, blank=True)

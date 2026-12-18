@@ -1,0 +1,4 @@
+{% if row %}<section class="mk-grid-section mk-wrap" aria-labelledby="row-{{ row.key }}">
+  <div class="mk-section-head"><h2 id="row-{{ row.key }}">{{ row.title }}</h2>{% if row.url %}<a class="link" href="{{ row.url }}">View all</a>{% endif %}</div>
+  <div class="mk-grid mk-grid--row" tabindex="0" role="group" aria-label="{{ row.title }}">{% for product in row.products %}{% include "includes/market_card.html" %}{% endfor %}</div>
+</section>{% endif %}

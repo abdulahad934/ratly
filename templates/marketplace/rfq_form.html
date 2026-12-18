@@ -1,0 +1,4 @@
+{% extends "accounts/base.html" %}
+{% block account %}<h2>Request a quotation</h2>
+{% if product %}<p class="mk-muted">Sent to {{ BRAND.name }}.</p>{% include "marketplace/_product_line.html" %}{% else %}<p class="mk-muted">Describe what you need. Our team will send you a quote.</p>{% endif %}
+<form method="post" class="mk-form" novalidate>{% csrf_token %}{% if product %}<input type="hidden" name="product" value="{{ product.slug }}">{% endif %}{% include "includes/form.html" %}<button class="mk-btn">Send request</button></form>{% endblock %}

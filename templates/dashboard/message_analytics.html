@@ -1,0 +1,19 @@
+{% extends "dashboard/base.html" %}
+{% block actions %}<a class="btn btn--small btn--outline" href="{% url 'dashboard:messages' %}">{% icon "message-square" 16 %}Messages</a>{% endblock %}
+{% block content %}
+<section class="stats" aria-label="Inquiry figures">
+  <div class="stat stat--purple"><span class="stat__icon">{% icon "message-square" 24 %}</span><span class="stat__body"><span class="stat__label">Total conversations</span><strong>{{ total }}</strong><small class="muted">{{ inquiries }} started as inquiries</small></span></div>
+  <div class="stat stat--blue"><span class="stat__icon">{% icon "calendar" 24 %}</span><span class="stat__body"><span class="stat__label">Today / this month</span><strong>{{ today }} / {{ this_month }}</strong></span></div>
+  <div class="stat stat--green"><span class="stat__icon">{% icon "clock" 24 %}</span><span class="stat__body"><span class="stat__label">Average first response</span><strong>{% if response_hours is None %}—{% elif response_hours < 1 %}{% widthratio response_hours 1 60 %} min{% else %}{{ response_hours }} h{% endif %}</strong></span></div>
+  <div class="stat stat--orange"><span class="stat__icon">{% icon "circle-alert" 24 %}</span><span class="stat__body"><span class="stat__label">Never answered / awaiting</span><strong>{{ unanswered }} / {{ waiting }}</strong></span></div>
+  <div class="stat stat--pink"><span class="stat__icon">{% icon "circle-check" 24 %}</span><span class="stat__body"><span class="stat__label">Resolved</span><strong>{{ resolved }}</strong></span></div>
+</section>
+<div class="grid-2-1">
+  <section class="card"><h2>New conversations, last 14 days</h2>
+    <div class="msg-bars" role="img" aria-label="Conversations per day">{% for day, n, pct in days %}<div title="{{ day|date:'j M' }}: {{ n }}"><span style="height:{{ pct }}%"></span><b>{{ n }}</b><small>{{ day|date:"j/n" }}</small></div>{% endfor %}</div>
+    <table class="table table--compact sr-only"><caption>Conversations per day</caption>{% for day, n, pct in days %}<tr><td>{{ day|date:"j M" }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+  </section>
+  <section class="card"><h2>By month</h2>{% if monthly %}<table class="table table--compact"><tbody>{% for m in monthly %}<tr><td>{{ m.month|date:"F Y" }}</td><td class="r">{{ m.n }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="muted">No conversations yet.</p>{% endif %}</section>
+</div>
+<p class="muted">All figures are counted from saved conversations. First response is the time from the customer's first message to the first reply by staff.</p>
+{% endblock %}

@@ -25,8 +25,13 @@ class CartItem(models.Model):
         constraints = [models.UniqueConstraint(fields=["cart", "variant"], name="unique_cart_variant")]
 
     @property
+    def unit_price(self):
+        """Wholesale tiers use the quantity of all this product's options in the bag (set by cart_items)."""
+        return self.variant.unit_price(getattr(self, "product_quantity", self.quantity))
+
+    @property
     def line_total(self):
-        return self.variant.product.current_price * self.quantity
+        return self.unit_price * self.quantity
 
 
 class WishlistItem(models.Model):

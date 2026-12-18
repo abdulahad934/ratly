@@ -90,7 +90,15 @@
     if (!form.matches("[data-cart], [data-wish]")) return;
     e.preventDefault();
     if (form.matches("[data-buy]") && !form.elements.variant.value) {
-      toast("Please choose a size first.", true);
+      toast("Please choose all the options first.", true);
+      return;
+    }
+    // Buy now: a normal form post (with buy_now), so the server adds the item and opens checkout.
+    if (e.submitter && e.submitter.name === "buy_now") {
+      const flag = document.createElement("input");
+      flag.type = "hidden"; flag.name = "buy_now"; flag.value = "1";
+      form.append(flag);
+      form.submit();
       return;
     }
     if (form.dataset.busy) return;
@@ -101,8 +109,8 @@
         $$(`[data-wish="${form.dataset.wish}"] button`).forEach((b) => b.setAttribute("aria-pressed", result.saved));
         setCount("wishlist", result.count);
         if ($("[data-wishlist-page]") && !result.saved) {
-          form.closest(".card").remove();
-          if (!$("[data-wishlist-page] .card")) location.reload();
+          form.closest(".card, .mk-card").remove();
+          if (!$("[data-wishlist-page] :is(.card, .mk-card)")) location.reload();
         }
         toast(result.message);
         return;
@@ -130,32 +138,77 @@
     if (e.target.matches("[data-auto-submit]")) e.target.form.submit();
   });
 
-  /* ---------- Size and colour selection ---------- */
-  // Content loaded later (the clothes rail's opened piece) asks for its size and colour pickers here.
+  /* ---------- Option selection (colour, size, storage, model...) and live wholesale price ---------- */
+  // Content loaded later (the clothes rail's opened piece) asks for its option pickers here.
   document.addEventListener("shop:setup", (e) => $$("form[data-buy]", e.target).forEach(setupOptions));
+  const taka = (n) => {
+    const [whole, frac] = Number(n).toFixed(2).split(".");
+    const head = whole.slice(0, -3), tail = whole.slice(-3);
+    const grouped = head ? head.replace(/\B(?=(\d\d)+$)/g, ",") + "," + tail : tail;
+    return "৳" + grouped + (frac !== "00" ? "." + frac : "");
+  };
   function setupOptions(form) {
-    const variants = JSON.parse(form.dataset.variants);
-    const note = $("[data-stock-note]", form), button = $("[data-add]", form);
-    const picked = (name) => { const r = $(`input[name="${name}"]:checked`, form); return r ? Number(r.value) : null; };
-    const has = (name) => Boolean($(`input[name="${name}"]`, form));
+    const variants = JSON.parse(form.dataset.variants || "[]");
+    const tiers = JSON.parse(form.dataset.tiers || "[]");
+    const note = $("[data-stock-note]", form), buttons = $$("[data-add], [data-buy-now]", form);
+    const radios = $$("input[data-group]", form);
+    const groups = [...new Set(radios.map((r) => r.dataset.group))];
+    const qty = form.elements.quantity, moq = Number(form.dataset.moq) || 1;
+    const picked = () => Object.fromEntries(groups.map((g) => {
+      const r = radios.find((x) => x.dataset.group === g && x.checked);
+      return [g, r ? r.value : null];
+    }));
+    const fits = (v, choice) => Object.entries(choice).every(([g, val]) => val === null || v.o[g] === val);
+    const unitPrice = (n, adj) => {
+      let price = Number(tiers.length ? tiers[0][1] : 0);
+      tiers.forEach(([from, p]) => { if (n >= from && Number(p) < price) price = Number(p); });
+      return Math.max(0.01, price + Number(adj || 0));
+    };
+    let lastPhoto = "";
     function refresh() {
-      const color = picked("pick_color");
-      $$('input[name="pick_size"]', form).forEach((r) => {
-        r.disabled = !variants.some((v) => v.size === Number(r.value) && (color === null || v.color === color) && v.stock > 0);
-        if (r.disabled) r.checked = false;
+      // An option is offered when some in-stock variant has it together with the options chosen before it.
+      let choice = picked();
+      groups.forEach((g, i) => {
+        const before = Object.fromEntries(groups.slice(0, i).map((x) => [x, choice[x]]));
+        radios.filter((r) => r.dataset.group === g).forEach((r) => {
+          r.disabled = !variants.some((v) => v.o[g] === r.value && fits(v, before) && v.stock > 0);
+          if (r.disabled && r.checked) r.checked = false;
+        });
+        choice = picked();
       });
-      const size = picked("pick_size");
-      const complete = (!has("pick_color") || color !== null) && (!has("pick_size") || size !== null);
-      const match = complete && variants.find((v) => v.size === size && v.color === color);
-      const sold = complete && (!match || match.stock < 1);
+      $$("fieldset.pick", form).forEach((set) => {
+        const r = $("input:checked", set), label = $("[data-picked-label]", set);
+        if (label) label.textContent = r ? r.value : "";
+      });
+      const complete = groups.every((g) => choice[g] !== null);
+      const match = groups.length ? (complete ? variants.find((v) => fits(v, choice)) : null)
+        : (variants.length === 1 ? variants[0] : null);
+      const sold = Boolean(match && match.stock < 1);
       form.elements.variant.value = match && match.stock > 0 ? match.id : "";
-      form.elements.quantity.max = match ? Math.max(1, Math.min(10, match.stock)) : 10;
-      if (Number(form.elements.quantity.value) > Number(form.elements.quantity.max)) form.elements.quantity.value = form.elements.quantity.max;
-      button.disabled = Boolean(sold);
-      button.textContent = sold ? "Out of stock" : "Add to bag";
-      note.textContent = match && match.stock > 0 && match.stock <= 5 ? `Only ${match.stock} left in this option` : "";
+      const limit = Number(form.dataset.max) || 10;  // 10 for retail; wholesale products allow more
+      qty.max = match ? Math.max(1, Math.min(limit, match.stock)) : limit;
+      if (Number(qty.value) > Number(qty.max)) qty.value = qty.max;
+      buttons.forEach((b) => { b.disabled = sold; });
+      const add = $("[data-add]", form);
+      if (add && !form.matches(".buy--pdp")) add.textContent = sold ? "Out of stock" : "Add to cart";
+      note.textContent = sold ? "This option is out of stock." :
+        match && match.stock <= 5 ? `Only ${match.stock} left in this option` : "";
+      // Live price for the quantity typed, with the chosen option's price difference.
+      const n = Math.max(moq, Number(qty.value) || moq), adj = match ? match.adj : 0;
+      const unit = unitPrice(n, adj);
+      const priceBox = $("[data-unit-price]", form), totalBox = $("[data-total]", form);
+      if (priceBox) priceBox.textContent = taka(unit);
+      if (totalBox) totalBox.textContent = taka(unit * n);
+      const stockBox = $("[data-stock]", form);
+      if (stockBox && match) stockBox.textContent = match.stock > 0 ? `${match.stock.toLocaleString("en")} ${form.dataset.unit}${match.stock === 1 ? "" : "s"} available` : "Out of stock";
+      form.dispatchEvent(new CustomEvent("shop:priced", { bubbles: true, detail: { quantity: n, unit, price: taka(unit), sku: match ? match.sku : "" } }));
+      if (match && match.img && match.img !== lastPhoto) {
+        lastPhoto = match.img;
+        form.dispatchEvent(new CustomEvent("shop:photo", { bubbles: true, detail: { src: match.img } }));
+      }
     }
     form.addEventListener("change", refresh);
+    form.addEventListener("input", (e) => { if (e.target === qty) refresh(); });
     refresh();
   }
   $$("form[data-buy]").forEach(setupOptions);
@@ -164,7 +217,7 @@
   const tabs = $$("[data-tab]");
   function showTab(name) {
     let shown = 0;
-    $$("[data-tabbed] .card").forEach((c) => {
+    $$("[data-tabbed] :is(.card, .mk-card)").forEach((c) => {
       c.hidden = (name && c.dataset.category !== name) || shown >= 12;
       if (!c.hidden) shown++;
     });
@@ -316,9 +369,11 @@
 
   /* ---------- Mega menu: Escape closes it ---------- */
   const nav = $("[data-nav]");
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") nav.classList.add("is-closed"); });
-  nav.addEventListener("mouseleave", () => nav.classList.remove("is-closed"));
-  nav.addEventListener("focusout", (e) => { if (!nav.contains(e.relatedTarget)) nav.classList.remove("is-closed"); });
+  if (nav) {
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") nav.classList.add("is-closed"); });
+    nav.addEventListener("mouseleave", () => nav.classList.remove("is-closed"));
+    nav.addEventListener("focusout", (e) => { if (!nav.contains(e.relatedTarget)) nav.classList.remove("is-closed"); });
+  }
 
   /* ---------- Search suggestions ---------- */
   const finder = $("[data-finder]"), list = $("[data-suggest]");
@@ -330,7 +385,7 @@
     if (term.length < 2) { list.hidden = true; return; }
     wait = setTimeout(async () => {
       try {
-        const response = await fetch(`${finder.dataset.finder}?${new URLSearchParams({ q: term, cat: dept.value })}`);
+        const response = await fetch(`${finder.dataset.finder}?${new URLSearchParams({ q: term, cat: dept ? dept.value : "" })}`);
         const html = response.ok ? await response.text() : "";
         if (ticket !== latest) return;
         list.innerHTML = html;
@@ -339,7 +394,7 @@
     }, 220);
   }
   box.addEventListener("input", look);
-  dept.addEventListener("change", look);
+  if (dept) dept.addEventListener("change", look);
   finder.addEventListener("keydown", (e) => { if (e.key === "Escape") { list.hidden = true; box.focus(); } });
   document.addEventListener("click", (e) => { if (!finder.contains(e.target)) list.hidden = true; });
   finder.addEventListener("focusout", (e) => { if (e.relatedTarget && !finder.contains(e.relatedTarget)) list.hidden = true; });

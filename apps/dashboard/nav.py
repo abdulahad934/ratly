@@ -1,6 +1,6 @@
 """The sidebar: each link appears only for staff with its permission (the views check again on the server).
 
-MENU is the 14-item sidebar. PAGES lists every dashboard page; the ones not in the sidebar are found with
+MENU is the sidebar (16 items, with Messages and Quotations). PAGES lists every dashboard page; the ones not in the sidebar are found with
 the search palette (Ctrl+K) and light up the sidebar item they belong to (its "also" keys)."""
 from django.core.cache import cache
 from django.urls import reverse
@@ -27,6 +27,13 @@ MENU = [
              also={"movements", "purchases", "suppliers", "warehouses", "damages"}),
     ]),
     item("customers", "Customers", "users", "dashboard:customers", perm="accounts.view_user", also={"groups"}),
+    item("messages", "Messages", "message-square", "dashboard:messages", perm="marketplace.view_conversation"),
+    item("quotations", "Quotations & Samples", "file-text", children=[
+        item("buyer_rfqs", "Quotation requests", None, "marketplace:rfqs?box=selling",
+             perm="marketplace.answer_buyers"),
+        item("buyer_samples", "Sample requests", None, "marketplace:samples?box=selling",
+             perm="marketplace.answer_buyers"),
+    ]),
     item("reports", "Sales & Reports", "chart-column", "dashboard:reports", perm="dashboard.view_reports",
          also={"revenue"}),
     item("marketing", "Marketing", "megaphone", children=[
@@ -77,6 +84,16 @@ PAGES = [
         ("sizes", "Sizes", "ruler", "dashboard:crud", ("sizes",), "catalog.view_size"),
         ("colours", "Colours", "palette", "dashboard:crud", ("colours",), "catalog.view_color"),
         ("reviews", "Reviews and ratings", "star", "dashboard:crud", ("reviews",), "catalog.view_review"),
+    ]),
+    ("Customer requests", [
+        ("messages", "Messages and product inquiries", "message-circle", "dashboard:messages", (),
+         "marketplace.view_conversation"),
+        ("message_analytics", "Inquiry analytics", "chart-column", "dashboard:message_analytics", (),
+         "marketplace.view_conversation"),
+        ("buyer_rfqs", "Quotation requests (RFQ)", "file-text", "marketplace:rfqs?box=selling", (),
+         "marketplace.answer_buyers"),
+        ("buyer_samples", "Sample requests", "package", "marketplace:samples?box=selling", (),
+         "marketplace.answer_buyers"),
     ]),
     ("Inventory", [
         ("inventory", "Stock levels", "boxes", "dashboard:inventory", (), "catalog.view_inventory"),
@@ -144,6 +161,9 @@ def _entry(entry, user, active):
              "active": bool(entry["name"]) and (active == entry["key"] or active in entry["also"])}
     if entry["key"] == "orders":
         built["badge"] = pending_orders()
+    elif entry["key"] == "messages":
+        from .views.messages import waiting_count
+        built["badge"] = waiting_count(user)
     return built
 
 

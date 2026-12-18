@@ -19,7 +19,7 @@ ROLES = {
         "payments.view_*", "accounts.view_user", "accounts.change_user", "accounts.*customergroup",
         "accounts.*customernote", "accounts.change_customerprofile", "cart.view_cart",
         "dashboard.view_reports", "dashboard.view_finance", "dashboard.export_data", "dashboard.manage_settings",
-        "dashboard.manage_couriers", "dashboard.view_auditlog"),
+        "dashboard.manage_couriers", "dashboard.view_auditlog", "marketplace.*"),
     "Order Manager": perms(
         "orders.view_order", "orders.change_order", "orders.view_refund", "orders.view_coupon",
         "couriers.*", "dashboard.manage_couriers", "catalog.view_product", "catalog.view_inventory",
@@ -27,6 +27,7 @@ ROLES = {
         "stock.view_stockmovement", "stock.view_warehouse", "dashboard.export_data"),
     "Product Manager": perms(
         "catalog.*", "stock.view_*", "orders.view_order", "marketing.view_*", "core.*banner", "core.*galleryimage",
+        "marketplace.view_*",
         "dashboard.view_reports", "dashboard.export_data"),
     "Inventory Manager": perms(
         "catalog.*", "stock.*", "orders.view_order", "dashboard.export_data"),

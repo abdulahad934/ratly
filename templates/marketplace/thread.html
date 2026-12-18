@@ -1,0 +1,9 @@
+{% extends "accounts/base.html" %}
+{% block account %}<p><a class="link" href="{% url 'marketplace:inbox' %}{% if side == 'staff' %}?box=selling{% endif %}">← All messages</a></p>
+<div class="mk-panel__row"><h2>{{ conversation.subject }}</h2><span class="mk-state mk-state--{% if conversation.status == 'open' %}active{% else %}closed{% endif %}" data-thread-status>{{ conversation.get_status_display }}</span></div>
+<p class="mk-muted">{% if as_buyer %}With {{ BRAND.name }}{% else %}Customer: {{ conversation.buyer_name|default:conversation.buyer.email }}{% endif %}{% if conversation.quantity %} · Quantity {{ conversation.quantity }}{% endif %} · Started {{ conversation.created_at|date:"j M Y" }}</p>
+{% include "marketplace/_conversation_product.html" %}
+<ol class="mk-chat" data-chat data-updates="{% url 'marketplace:thread_updates' conversation.pk %}" data-last="{{ last_id }}" aria-live="polite">{% include "marketplace/_messages.html" %}</ol>
+{% if replying %}<form method="post" enctype="multipart/form-data" class="mk-form" novalidate>{% csrf_token %}{% include "includes/form.html" %}<button class="mk-btn">{% icon "send" 16 %}Send</button></form>
+{% if conversation.status == "resolved" %}<p class="mk-muted mk-small">This conversation was marked resolved. Sending a new message opens it again.</p>{% endif %}{% endif %}
+<p class="mk-muted mk-small">New messages appear here automatically while this page is open.</p>{% endblock %}

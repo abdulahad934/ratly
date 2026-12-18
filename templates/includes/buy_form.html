@@ -1,17 +1,9 @@
-<form class="buy" method="post" action="{% url 'cart:add' %}" data-cart="add" data-buy data-variants="{% autoescape on %}[{% for v in variant_data %}{&quot;id&quot;:{{ v.id }},&quot;size&quot;:{{ v.size|default_if_none:'null' }},&quot;color&quot;:{{ v.color|default_if_none:'null' }},&quot;stock&quot;:{{ v.stock }}}{% if not forloop.last %},{% endif %}{% endfor %}]{% endautoescape %}">
-  {% csrf_token %}<input type="hidden" name="variant" value="">
-  {% with colors=product.colors sizes=product.sizes %}
-  {% if colors %}<fieldset><legend>Colour</legend><div class="options">
-    {% for c in colors %}<label class="option"><input type="radio" name="pick_color" value="{{ c.pk }}"{% if colors|length == 1 %} checked{% endif %}><span><i class="dot" style="background:{{ c.hex_code }}"></i>{{ c.name }}</span></label>{% endfor %}
-  </div></fieldset>{% endif %}
-  {% if sizes %}<fieldset><legend class="sr-only">Size</legend><div class="legend-row"><b>Size</b><a class="link" href="{% url 'core:size_guide' %}" target="_blank">Size guide</a></div><div class="options">
-    {% for s in sizes %}<label class="option"><input type="radio" name="pick_size" value="{{ s.pk }}"{% if sizes|length == 1 %} checked{% endif %}><span>{{ s.name }}</span></label>{% endfor %}
-  </div></fieldset>{% endif %}
-  {% endwith %}
-  <noscript><div class="field"><label>Option <select name="variant">{% for v in product.variants.all %}{% if v.stock %}<option value="{{ v.pk }}">{{ v.label|default:"Standard" }}</option>{% endif %}{% endfor %}</select></label></div></noscript>
+{% load market %}<form class="buy" method="post" action="{% url 'cart:add' %}" data-cart="add" data-buy data-max="{{ product.max_quantity }}" data-moq="{{ product.moq }}" data-variants="{{ variants_json }}" data-tiers="{{ tiers_json }}" data-unit="{{ product|unit_name }}">
+  {% csrf_token %}<input type="hidden" name="variant" value="{% if not option_groups and product.single_variant %}{{ product.single_variant.pk }}{% endif %}">
+  {% include "includes/option_pickers.html" %}
   <div class="buy__row">
-    <div class="qty"><button type="button" data-step="-1" aria-label="Decrease quantity">{% icon "minus" 16 %}</button><input type="number" name="quantity" value="1" min="1" max="10" aria-label="Quantity"><button type="button" data-step="1" aria-label="Increase quantity">{% icon "plus" 16 %}</button></div>
-    <button class="btn" data-add{% if not in_stock %} disabled{% endif %}>{% if in_stock %}Add to bag{% else %}Out of stock{% endif %}</button>
+    <div class="qty"><button type="button" data-step="-1" aria-label="Decrease quantity">{% icon "minus" 16 %}</button><input type="number" name="quantity" value="{{ product.moq }}" min="{{ product.moq }}" max="{{ product.max_quantity }}" aria-label="Quantity"><button type="button" data-step="1" aria-label="Increase quantity">{% icon "plus" 16 %}</button></div>
+    <button class="btn" data-add{% if not in_stock %} disabled{% endif %}>{% if in_stock %}Add to cart{% else %}Out of stock{% endif %}</button>
   </div>
   <p class="stock-note" data-stock-note role="status"></p>
 </form>

@@ -6,13 +6,13 @@ from itertools import product as combinations
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch, Q, Sum
+from django.db.models import Max, Prefetch, Q, Sum
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
-from apps.catalog.models import Category, Inventory, Product, ProductImage, ProductVariant
+from apps.catalog.models import Category, Inventory, PriceTier, Product, ProductImage, ProductVariant
 from apps.stock import services as stock
 
 from ..access import staff
@@ -21,11 +21,16 @@ from ..barcode import code128_svg
 from ..common import page
 from ..exports import respond
 from ..filters import get, paginate, product_filter, sorted_by
-from ..forms import ProductForm
+from ..forms import Certificates, ProductForm, Shipping, Specs, Tiers, Variants
 
 SORTS = {"name": "name", "price": "price", "created": "created_at", "stock": "units", "sku": "sku"}
 AUDITED = ["name", "sku", "barcode", "category", "price", "discount_price", "cost_price", "status",
-           "is_featured", "is_new_arrival", "is_bestseller", "seo_title", "seo_description"]
+           "is_featured", "is_new_arrival", "is_bestseller", "seo_title", "seo_description", "moq",
+           "unit", "dropshipping", "buyer_protection", "sample_price", "sample_max_quantity", "ships_from",
+           "ships_from_city", "dispatch_days", "video"]
+# Tables edited on the product form. Each is saved only when the form sent it (older forms and scripts keep them).
+TABLES = [("specs", Specs, "specifications"), ("certs", Certificates, "certifications"),
+          ("shipping", Shipping, "shipping options")]
 
 
 def category_choices():
@@ -69,7 +74,11 @@ def save_stock(post, inventories, user):
 
 
 def sync_variants(product, sizes, colors, initial, user):
-    """Make the product's options match the ticked sizes and colours."""
+    """Make the product's options match the ticked sizes and colours.
+
+    Products with other options (storage, model...) are managed on the Options page instead."""
+    if product.variants.exclude(options_key="").exists():
+        return
     wanted = set(combinations(sizes or [None], colors or [None]))
     for variant in product.variants.select_related("size", "color"):
         if (variant.size, variant.color) in wanted:
@@ -89,10 +98,39 @@ def product_edit(request, pk=None):
     show_costs = request.user.has_perm("dashboard.view_finance")
     if not show_costs:
         del form.fields["cost_price"]  # never sent to people without finance access, and never changed by them
-    if request.method == "POST" and form.is_valid():
+    # A post without the tier table (an older form or a script) leaves the tiers as they are.
+    sent_tiers = request.method == "POST" and "tiers-TOTAL_FORMS" in request.POST
+    tiers = Tiers(request.POST if sent_tiers else None, instance=product or Product(), prefix="tiers")
+    before_tiers = [(t.min_quantity, str(t.price)) for t in product.tiers] if product else []
+    tables = {}
+    for prefix, formset, _ in TABLES:
+        sent = request.method == "POST" and f"{prefix}-TOTAL_FORMS" in request.POST
+        tables[prefix] = (formset(request.POST if sent else None, request.FILES if sent else None,
+                                  instance=product or Product(), prefix=prefix), sent)
+    if request.method == "POST":
+        valid = form.is_valid()
+        valid = all([table.is_valid() for table, sent in tables.values() if sent]) and valid
+        # The tiers are checked against the MOQ and price typed in this same form.
+        tiers.moq = form.cleaned_data.get("moq") or 1 if valid else 1
+        price = (form.cleaned_data.get("discount_price") or form.cleaned_data.get("price")) if valid else None
+        tiers.base_price = price
+        valid = (tiers.is_valid() if sent_tiers else True) and valid
+    else:
+        valid = False
+    if valid:
         data = form.cleaned_data
+        changes_extra = []
         with transaction.atomic():
             product = form.save()
+            if sent_tiers:
+                tiers.instance = product
+                tiers.save()
+            for prefix, _, label in TABLES:
+                table, sent = tables[prefix]
+                if sent and table.has_changed():
+                    table.instance = product
+                    table.save()
+                    changes_extra.append(label)
             save_stock(request.POST, Inventory.objects.filter(variant__product=product).select_related("variant"),
                        request.user)
             sync_variants(product, list(data["sizes"]), list(data["colors"]), data["new_stock"], request.user)
@@ -108,6 +146,12 @@ def product_edit(request, pk=None):
             for n, upload in enumerate(data["new_images"], 1):
                 ProductImage.objects.create(product=product, image=upload, alt_text=product.name, order=last + n)
             changes = diff(before, snapshot(product, AUDITED))
+            after_tiers = [(t.min_quantity, str(t.price)) for t in PriceTier.objects.filter(product=product)]
+            if after_tiers != before_tiers:
+                changes["price tiers"] = (", ".join(f"{q}+ at {p}" for q, p in before_tiers),
+                                          ", ".join(f"{q}+ at {p}" for q, p in after_tiers))
+            for label in changes_extra:
+                changes[label] = ("", "changed")
             audit(request, "product_edit" if pk else "product_add",
                   f"{'Edited' if pk else 'Added'} product {product.name}", product, changes)
         messages.success(request, f"{product.name} was saved.")
@@ -116,9 +160,61 @@ def product_edit(request, pk=None):
         "variant__size", "variant__color", "variant__product") if product else []
     title = product.name if product else "Add product"
     return page(request, "dashboard/product_form.html", "products", title, {
-        "form": form, "product": product, "inventories": inventories, "show_costs": show_costs,
+        "form": form, "tiers": tiers, "product": product, "inventories": inventories, "show_costs": show_costs,
+        "specs": tables["specs"][0], "certs": tables["certs"][0], "shipping": tables["shipping"][0],
+        "uses_options": product.uses_options if product else False,
         "barcode": code128_svg(product.barcode or product.sku, height=44) if product else ""},
         [("Products", reverse("dashboard:products")), (title, None)])
+
+
+@staff("catalog.change_product")
+def product_variants(request, pk):
+    """All purchasable options of a product: colour, size and other options (storage, model, package...),
+    each with its own SKU, price difference, photo and stock."""
+    product = get_object_or_404(Product.objects.prefetch_related("images"), pk=pk)
+    queryset = product.variants.select_related("color", "size", "inventory", "image")
+    formset = Variants(request.POST or None, queryset=queryset, product=product, prefix="v")
+    can_stock = request.user.has_perm("catalog.change_inventory")
+    if request.method == "POST" and formset.is_valid():
+        changed = []
+        try:
+            with transaction.atomic():
+                for form in formset.forms:
+                    if not form.has_changed() and form.instance.pk is None:
+                        continue
+                    if form.cleaned_data.get("DELETE"):
+                        if form.instance.pk:
+                            changed.append(f"removed {form.instance.label or 'standard option'}")
+                            form.instance.delete()
+                        continue
+                    variant = form.save(commit=False)
+                    variant.product = product
+                    variant.attributes = form.cleaned_data["other"]
+                    new = variant.pk is None
+                    variant.save()
+                    stock_now = form.cleaned_data.get("stock")
+                    if can_stock and stock_now is not None:
+                        if new and stock_now:
+                            stock.adjust(variant, stock_now, stock.R.OPENING, user=request.user, note="New option")
+                        elif not new:
+                            old = form.cleaned_data.get("old_stock")
+                            if old is not None and old != stock_now:
+                                stock.change_total(variant, stock_now - old, request.user,
+                                                   note="Edited on the options page")
+                    if new or form.has_changed():
+                        changed.append(f"{'added' if new else 'changed'} {variant.label or 'standard option'}")
+        except IntegrityError:
+            messages.error(request, "Two options have the same colour, size and other options.")
+        else:
+            if changed:
+                audit(request, "product_edit", f"Edited options of {product.name}", product,
+                      {"options": ("", "; ".join(changed)[:900])})
+            messages.success(request, "Options saved." if changed else "Nothing was changed.")
+            return redirect("dashboard:product_variants", pk)
+    return page(request, "dashboard/product_variants.html", "products", f"Options of {product.name}", {
+        "product": product, "formset": formset, "can_stock": can_stock},
+        [("Products", reverse("dashboard:products")), (product.name, reverse("dashboard:product", args=[pk])),
+         ("Options", None)])
 
 
 product_new = staff("catalog.add_product")(product_edit)
@@ -161,7 +257,8 @@ def product_duplicate(request, pk):
         for image in original.images.all():  # the same stored photo is shared, not copied
             ProductImage.objects.create(product=copy, image=image.image.name, alt_text=image.alt_text, order=image.order)
         for v in original.variants.all():
-            ProductVariant.objects.create(product=copy, size_id=v.size_id, color_id=v.color_id)
+            ProductVariant.objects.create(product=copy, size_id=v.size_id, color_id=v.color_id,
+                                          attributes=v.attributes, price_adjustment=v.price_adjustment)
     audit(request, "product_duplicate", f"Duplicated {original.name}", copy)
     messages.success(request, "Copy created as a draft with no stock. Check it, then set it to Active.")
     return redirect("dashboard:product", copy.pk)
@@ -220,8 +317,52 @@ def products_bulk(request):
 # --- CSV import ---
 
 COLUMNS = ["sku", "name", "category", "price", "discount_price", "cost_price", "status", "barcode", "featured",
-           "new_arrival", "bestseller", "seo_title", "seo_description", "description"]
+           "new_arrival", "bestseller", "seo_title", "seo_description", "description", "moq", "stock", "images"]
 MAX_IMPORT = 5000
+MAX_PHOTOS = 8  # per product
+MAX_ZIP_MB = 200  # the photos ZIP, unpacked
+MAX_ZIP_FILES = 3000
+
+
+class PhotoArchive:
+    """The optional ZIP of product photos. Files are found by name (folders inside the ZIP are ignored) and are
+    read, one at a time, only when a row asks for them. Unsafe archives (too big, too many files) are refused."""
+
+    def __init__(self, upload):
+        import zipfile
+        self.files = {}
+        self.error = None
+        try:
+            self.zip = zipfile.ZipFile(upload)
+            members = [m for m in self.zip.infolist() if not m.is_dir()]
+        except (zipfile.BadZipFile, OSError):
+            self.error = "The photos file is not a valid ZIP file."
+            return
+        if len(members) > MAX_ZIP_FILES or sum(m.file_size for m in members) > MAX_ZIP_MB * 1024 * 1024:
+            self.error = f"The photos ZIP is too big: at most {MAX_ZIP_FILES} files and {MAX_ZIP_MB} MB unpacked."
+            return
+        for m in members:
+            name = m.filename.replace("\\", "/").rsplit("/", 1)[-1]
+            if name and not name.startswith((".", "__")):
+                self.files.setdefault(name.lower(), m)
+
+    def read(self, name):
+        """(ContentFile, problem): the photo, checked to be a real image within the size limit."""
+        from django.conf import settings
+        from django.core.exceptions import ValidationError
+        from django.core.files.base import ContentFile
+        from apps.core.fields import validate_image
+        member = self.files.get(name.lower())
+        if member is None:
+            return None, f"photo '{name[:60]}' is not in the ZIP file"
+        if member.file_size > settings.MAX_IMAGE_UPLOAD_MB * 1024 * 1024:
+            return None, f"photo '{name[:60]}' is larger than {settings.MAX_IMAGE_UPLOAD_MB} MB"
+        photo = ContentFile(self.zip.read(member), name=name)
+        try:
+            validate_image(photo)
+        except ValidationError:
+            return None, f"photo '{name[:60]}' is not a JPG, PNG or WebP image"
+        return photo, None
 
 
 def find_category(text, categories):
@@ -257,26 +398,38 @@ def products_import(request):
         if not upload or upload.size > 5 * 1024 * 1024 or not upload.name.lower().endswith(".csv"):
             messages.error(request, "Choose a CSV file smaller than 5 MB.")
             return redirect("dashboard:products_import")
+        archive = None
+        if request.FILES.get("photos"):
+            zipped = request.FILES["photos"]
+            if not zipped.name.lower().endswith(".zip") or zipped.size > MAX_ZIP_MB * 1024 * 1024:
+                messages.error(request, f"Choose a ZIP file of photos smaller than {MAX_ZIP_MB} MB.")
+                return redirect("dashboard:products_import")
+            archive = PhotoArchive(zipped)
+            if archive.error:
+                messages.error(request, archive.error)
+                return redirect("dashboard:products_import")
         try:
             text = upload.read().decode("utf-8-sig")
         except UnicodeDecodeError:
             messages.error(request, "Save the file as 'CSV UTF-8' and try again.")
             return redirect("dashboard:products_import")
-        report = import_products(text, request.user, dry_run=bool(request.POST.get("check_only")))
+        report = import_products(text, request.user, dry_run=bool(request.POST.get("check_only")), photos=archive)
         if report["saved"]:
-            audit(request, "products_import", f"Imported products: {report['created']} new, {report['updated']} updated")
+            audit(request, "products_import", f"Imported products: {report['created']} new, {report['updated']} "
+                                              f"updated, {report['photos']} photo(s)")
             messages.success(request, f"Saved: {report['created']} new and {report['updated']} updated product(s).")
     return page(request, "dashboard/import.html", "products", "Import products", {
         "report": report, "columns": COLUMNS},
         [("Products", reverse("dashboard:products")), ("Import", None)])
 
 
-def import_products(text, user, dry_run=False):
+def import_products(text, user, dry_run=False, photos=None):
+    """Check every row first; save all of them in one transaction, or none. photos: a PhotoArchive or None."""
     reader = csv.DictReader(io.StringIO(text))
     headers = [h.strip().lower() for h in (reader.fieldnames or [])]
     if "sku" not in headers or "name" not in headers:
         return {"errors": [(1, "The first row must name the columns, including sku and name.")], "rows": 0,
-                "created": 0, "updated": 0, "saved": False}
+                "created": 0, "updated": 0, "photos": 0, "notes": [], "saved": False}
     categories = {}
     for c in Category.objects.select_related("parent"):
         categories.setdefault(str(c).lower(), c)
@@ -284,7 +437,7 @@ def import_products(text, user, dry_run=False):
         categories.setdefault(c.name.lower(), c)
     existing = {p.sku.upper(): p for p in Product.objects.all()}
     can_cost = user is not None and user.has_perm("dashboard.view_finance")  # others' cost column is ignored
-    plan, errors, seen = [], [], set()
+    plan, errors, notes, seen = [], [], [], set()
     for n, raw in enumerate(reader, 2):
         if n - 1 > MAX_IMPORT:
             errors.append((n, f"Too many rows: import at most {MAX_IMPORT} at a time."))
@@ -324,6 +477,34 @@ def import_products(text, user, dry_run=False):
         for field, limit in (("barcode", 40), ("seo_title", 70), ("seo_description", 160), ("description", 5000)):
             if field in row:
                 values[field] = row[field][:limit]
+        if row.get("moq"):
+            if row["moq"].isdigit() and 1 <= int(row["moq"]) <= 100000:
+                values["moq"] = int(row["moq"])
+            else:
+                problems.append("moq must be a whole number from 1 to 100000")
+        opening = None
+        if row.get("stock"):
+            if not (row["stock"].isdigit() and int(row["stock"]) <= 1000000):
+                problems.append("stock must be a whole number (0 or more)")
+            elif product is not None:
+                notes.append((n, f"{sku}: stock is only set for new products; use Inventory > Import to count stock"))
+            else:
+                opening = int(row["stock"])
+        new_photos = []
+        names = [x.strip() for x in row.get("images", "").replace(";", "|").split("|") if x.strip()]
+        if names:
+            had = product.images.count() if product else 0
+            if photos is None:
+                problems.append("images are named but no ZIP file of photos was uploaded")
+            elif had + len(names) > MAX_PHOTOS:
+                problems.append(f"at most {MAX_PHOTOS} photos per product ({had} already, {len(names)} in the file)")
+            else:
+                for name in dict.fromkeys(names):
+                    photo, problem = photos.read(name)
+                    if problem:
+                        problems.append(problem)
+                    else:
+                        new_photos.append(photo)
         price = values.get("price", product.price if product else None)
         discount = values.get("discount_price", product.discount_price if product else None)
         if price and discount is not None and discount >= price:
@@ -331,14 +512,16 @@ def import_products(text, user, dry_run=False):
         if problems:
             errors.append((n, "; ".join(problems)))
         else:
-            plan.append((sku, product, values))
-    result = {"errors": errors, "rows": len(plan) + len(errors), "created": sum(1 for _, p, _ in plan if p is None),
-              "updated": sum(1 for _, p, _ in plan if p is not None), "saved": False, "dry_run": dry_run}
+            plan.append((sku, product, values, opening, new_photos))
+    result = {"errors": errors, "notes": notes, "rows": len(plan) + len(errors),
+              "created": sum(1 for _, p, *_ in plan if p is None),
+              "updated": sum(1 for _, p, *_ in plan if p is not None),
+              "photos": sum(len(x[4]) for x in plan), "saved": False, "dry_run": dry_run}
     if errors or dry_run:
         return result
     try:
         with transaction.atomic():
-            for sku, product, values in plan:
+            for sku, product, values, opening, new_photos in plan:
                 if product is None:
                     product = Product(sku=sku)
                 for field, value in values.items():
@@ -346,7 +529,14 @@ def import_products(text, user, dry_run=False):
                 product.full_clean(exclude=["slug"])
                 product.save()
                 if not product.variants.exists():
-                    ProductVariant.objects.create(product=product)  # one option, so it can be stocked and sold
+                    variant = ProductVariant.objects.create(product=product)  # one option, so it can be sold
+                    if opening:
+                        stock.adjust(variant, opening, stock.R.OPENING, user=user, note="Product import")
+                last = product.images.aggregate(m=Max("order"))["m"] if new_photos else None
+                start = 0 if last is None else last + 1
+                for i, photo in enumerate(new_photos):  # in file order; the first is the main photo
+                    ProductImage.objects.create(product=product, image=photo, order=start + i,
+                                                alt_text=product.name[:150])
     except (IntegrityError, Exception) as exc:  # nothing is saved if any row fails here
         from django.core.exceptions import ValidationError
         message = "; ".join(sum(exc.message_dict.values(), [])) if isinstance(exc, ValidationError) else str(exc)
@@ -359,8 +549,9 @@ def import_products(text, user, dry_run=False):
 @staff("catalog.view_product")
 def import_template(request):
     from django.http import HttpResponse
-    response = HttpResponse("﻿" + ",".join(COLUMNS) + "\nSHIRT-001,Cotton shirt,Men's Fashion / Polos,1290,,650,"
-                            "active,,no,yes,no,,,A breathable cotton shirt.\n", content_type="text/csv; charset=utf-8")
+    example = ("PB-20K-BK,20000 mAh power bank,Power Banks & Chargers,2450,,,draft,,no,yes,no,,,"
+               "\"Replace this row with your own product, price and stock.\",1,0,pb-front.jpg|pb-side.jpg|pb-ports.jpg")
+    response = HttpResponse("﻿" + ",".join(COLUMNS) + "\n" + example + "\n", content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="products-template.csv"'
     return response
 

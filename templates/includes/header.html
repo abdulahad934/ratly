@@ -1,5 +1,4 @@
-<div class="topbar"><div class="wrap">
-  <span class="methods-text">COD | bKash | Nagad</span>
+{% if ANNOUNCEMENTS %}<div class="topbar mk-strip"><div class="mk-wrap">
   <div class="news-line" data-news>
     <div class="marquee" data-marquee>
       <ul class="marquee__track" aria-label="Announcements">{% for text in ANNOUNCEMENTS %}<li>{{ text }}</li>{% endfor %}</ul>
@@ -7,39 +6,38 @@
     </div>
     <button class="marquee__toggle" type="button" data-marquee-toggle aria-pressed="false" aria-label="Pause announcements" hidden>{% icon "pause" 14 %}{% icon "play" 14 %}</button>
   </div>
-  <nav aria-label="Help"><a href="{% url 'orders:track' %}">Track order</a><a href="{% url 'core:contact' %}">Help</a>{% if user.is_staff %}<a href="{% url 'dashboard:overview' %}">Dashboard</a>{% endif %}</nav>
-</div></div>
-<header class="header">
-  <div class="wrap header__main">
-    <button class="menu-button" data-open="#menu" aria-label="Open menu">{% icon "menu" 24 %}</button>
-    <a class="logo" href="{% url 'core:home' %}">{% include "includes/logo.html" %}</a>
-    <div class="finder" data-finder="{% url 'catalog:suggest' %}">
+</div></div>{% endif %}
+<header class="header mk-header">
+  <div class="mk-wrap mk-header__main">
+    <button class="menu-button mk-only-small" data-open="#menu" aria-label="Open menu">{% icon "menu" 24 %}</button>
+    <a class="logo mk-logo" href="{% url 'core:home' %}">{% include "includes/logo.html" %}</a>
+    <div class="mk-search finder" data-finder="{% url 'catalog:suggest' %}">
       <form action="{% url 'catalog:search' %}" role="search">
-        <select name="cat" aria-label="Search in"><option value="">All</option>{% for c in nav_categories %}<option value="{{ c.slug }}"{% if request.GET.cat == c.slug %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>
-        <input type="search" name="q" value="{{ search_term }}" placeholder="Search saree, polo, boots" aria-label="Search products" required maxlength="80" autocomplete="off">
-        <button aria-label="Search">{% icon "search" 21 %}</button>
+        <input type="search" name="q" value="{{ search_term }}" placeholder="Search in {{ BRAND.name }}" aria-label="Search products" required maxlength="80" autocomplete="off">
+        <button class="mk-search__go" aria-label="Search">{% icon "search" 18 %}<span>Search</span></button>
       </form>
       <div class="suggest" data-suggest hidden></div>
     </div>
-    <div class="tools">
-      <a href="{% url 'accounts:dashboard' %}" aria-label="My account">{% icon "user" 23 %}</a>
-      <a href="{% url 'cart:wishlist' %}" aria-label="Wishlist">{% icon "heart" 23 %}<span class="count" data-count="wishlist"{% if not wishlist_ids %} hidden{% endif %}>{{ wishlist_ids|length }}</span></a>
-      <a href="{% url 'cart:detail' %}" data-open-bag aria-label="Shopping bag">{% icon "shopping-bag" 23 %}<span class="count" data-count="cart"{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</span></a>
+    <div class="mk-tools">
+      {% if user.is_staff %}<a class="mk-tool mk-only-wide" href="{% url 'dashboard:overview' %}">{% icon "layout-dashboard" 22 %}<span>Dashboard</span></a>{% endif %}
+      {% if user.is_authenticated %}
+      <a class="mk-tool mk-only-wide" href="{% url 'marketplace:inbox' %}" aria-label="Messages{% if UNREAD %}, {{ UNREAD }} new{% endif %}">{% icon "message-circle" 22 %}<span class="count" data-unread-badge data-counts="{% url 'marketplace:counts' %}"{% if not UNREAD %} hidden{% endif %}>{{ UNREAD }}</span></a>
+      <a class="mk-tool mk-account" href="{% url 'accounts:dashboard' %}">{% icon "user" 22 %}<span class="mk-account__text"><small>Hello, {{ user.first_name|default:"there" }}</small><b>Account &amp; orders</b></span></a>
+      {% else %}
+      <a class="mk-tool mk-account" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">{% icon "user" 22 %}<span class="mk-account__text"><small>Sign in</small><b>Account &amp; orders</b></span></a>
+      {% endif %}
+      <a class="mk-tool mk-only-wide" href="{% url 'cart:wishlist' %}" aria-label="Saved products">{% icon "heart" 22 %}<span class="count" data-count="wishlist"{% if not wishlist_ids %} hidden{% endif %}>{{ wishlist_ids|length }}</span></a>
+      <a class="mk-tool mk-cart" href="{% url 'cart:detail' %}" data-open-bag aria-label="Cart">{% icon "shopping-cart" 24 %}<span class="mk-cart__text">Cart</span><span class="count" data-count="cart"{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</span></a>
     </div>
   </div>
-  <nav class="nav" aria-label="Main" data-nav><ul>
-    {% if season %}<li><a class="nav__top season" href="{{ season.get_absolute_url }}">{{ season.name }}</a></li>{% endif %}
-    {% url 'catalog:new' as new_url %}{% url 'catalog:sale' as sale_url %}
-    <li><a class="nav__top" href="{{ new_url }}"{% if request.path == new_url %} aria-current="page"{% endif %}>New In</a></li>
-    {% for c in nav_categories %}{% with url=c.get_absolute_url %}
-    <li><a class="nav__top" href="{{ url }}"{% if request.path == url %} aria-current="page"{% endif %}>{{ c.label }}</a>
-      {% if c.menu_children %}<div class="mega"><div class="wrap">
-        <div class="mega__quick"><a href="{{ url }}">All {{ c.label }}</a><a href="{{ url }}?new=1">New in</a><a href="{{ url }}?sort=popular">Most popular</a><a href="{{ url }}?sale=1">On sale</a></div>
-        <div class="mega__groups">{% regroup c.menu_children by group as groups %}{% for g in groups %}<div><h3>{{ g.grouper|default:"Shop by type" }}</h3><ul>{% for child in g.list %}<li><a href="{{ url }}?sub={{ child.slug }}">{{ child.name }}</a></li>{% endfor %}</ul></div>{% endfor %}</div>
-        {% if c.image %}<a class="mega__photo" href="{{ url }}?new=1"><img src="{{ c.image|thumb:700 }}" alt="" loading="lazy"><span>New for {{ c.label|lower }}</span></a>{% endif %}
-        {% if c.menu_image %}<a class="mega__photo" href="{{ url }}?sort=popular"><img src="{{ c.menu_image|thumb:700 }}" alt="" loading="lazy"><span>Most popular</span></a>{% endif %}
-      </div></div>{% endif %}
-    </li>{% endwith %}{% endfor %}
-    <li><a class="nav__top sale" href="{{ sale_url }}"{% if request.path == sale_url %} aria-current="page"{% endif %}><span>Sale</span></a></li>
-  </ul></nav>
+  <nav class="mk-nav" aria-label="Categories" data-nav><div class="mk-wrap mk-nav__row">
+    <div class="mk-allcats" data-allcats>
+      <button type="button" class="mk-nav__link mk-allcats__button" aria-expanded="false" aria-controls="all-categories" data-allcats-button>{% icon "layout-grid" 16 %}All Categories</button>
+      <div class="mk-flyout" id="all-categories" data-allcats-panel>{% include "marketplace/_categories.html" with menu_id="fly" %}</div>
+    </div>
+    <ul class="mk-nav__cats" data-nav-cats>
+      {% for c in MENU.tree %}{% if c.count or c.image %}<li><a class="mk-nav__link" href="{{ c.url }}"{% if request.path == c.url %} aria-current="page"{% endif %}>{% icon c.icon 15 %}{{ c.label }}</a></li>{% endif %}{% endfor %}
+      {% url 'catalog:sale' as sale_url %}<li><a class="mk-nav__link mk-nav__deals" href="{{ sale_url }}"{% if request.path == sale_url %} aria-current="page"{% endif %}>{% icon "badge-percent" 15 %}Deals</a></li>
+    </ul>
+  </div></nav>
 </header>

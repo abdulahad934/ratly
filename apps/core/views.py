@@ -18,7 +18,7 @@ def home(request):
     """Only the sections switched on in Dashboard > Homepage are queried and shown."""
     on = set(site()["HOME_SECTIONS"])
     products = Product.objects.visible().for_cards()
-    banners = list(Banner.objects.filter(is_active=True)) if on & {"hero", "stories", "promo"} else []
+    banners = list(Banner.objects.filter(is_active=True)) if on & {"hero", "stories", "promo", "market_categories"} else []
     place = Banner.Placement
     collections = Collection.objects.filter(is_featured=True)[:3] if on & {"collections", "band"} else []
     return render(request, "core/home.html", {
@@ -34,7 +34,56 @@ def home(request):
         "collections": collections,
         "gallery": GalleryImage.objects.filter(is_active=True)[:6] if "gallery" in on else [],
         "rails": rails.live() if "rail" in on else [],
+        **market_sections(request, on, banners),
     })
+
+
+def market_sections(request, on, banners):
+    """Data for the marketplace sections that are switched on."""
+    from apps.marketplace import selectors
+    data = store_sections(request, on)
+    if "market_categories" in on:
+        data["recent"] = selectors.recently_viewed(request, only_gadgets=True)
+        data["market_promo"] = next((b for b in banners if b.placement == Banner.Placement.PROMO), None)
+    if "market_grid" in on:
+        data["grid"] = selectors.grid_page(1)
+    data["rows"] = selectors.home_rows(on)
+    return data
+
+
+def store_sections(request, on):
+    """The store homepage: banner slider, shortcut strip, deals and the catalogue. Empty parts are left out."""
+    from apps.marketplace import selectors
+    data = {}
+    if "shop_hero" in on:
+        data["hero_slides"] = list(Banner.objects.live().filter(placement=Banner.Placement.HERO))
+    if "shop_shortcuts" in on:
+        data["shortcuts"] = selectors.shortcuts(site())
+    if "shop_deals" in on:
+        data["deals"] = selectors.deals()
+    if "shop_catalogue" in on:
+        data["catalogue"] = selectors.grid_page(1, skip_deals="shop_deals" in on)
+    if request.user.is_staff:
+        data["missing"] = missing_content(on, data)
+    return data
+
+
+def missing_content(on, data):
+    """Staff only: what the homepage is waiting for, with the place in the dashboard to add it."""
+    from django.urls import reverse
+    from apps.marketplace.menu import category_menu
+    missing = []
+    if "shop_hero" in on and not data.get("hero_slides"):
+        missing.append(("No promotional banner is live, so the banner slider is hidden.",
+                        reverse("dashboard:crud_new", args=["banners"]), "Add a banner"))
+    if not Product.objects.visible().exists():
+        missing.append(("No product is published, so the deals and catalogue are hidden.",
+                        reverse("dashboard:products_import"), "Import products"))
+    unpictured = [t["name"] for t in category_menu()["tree"] if not t["image"]]
+    if "shop_categories" in on and unpictured:
+        missing.append((f"Main categories without a photo are left out of the category circles: {', '.join(unpictured)}.",
+                        reverse("dashboard:crud", args=["categories"]), "Add photos"))
+    return missing
 
 
 def rail_piece(request, pk):

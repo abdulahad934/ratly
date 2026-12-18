@@ -32,7 +32,11 @@ SECTIONS = {
                    "fields": ["name", "parent", "menu_label", "group", "description", "image", "menu_image",
                               "is_trending", "is_active", "order", "slug"],
                    "order_by": [Coalesce("parent__order", "order"), F("parent").asc(nulls_first=True), "order", "name"],
-                   "search": ["name", "parent__name"], "related": ["parent"]},
+                   "search": ["name", "parent__name"], "related": ["parent"],
+                   "intro": "Homepage circles (Recommended categories): every main category with a Photo is shown, "
+                            "in Order. To show only some, tick Trending on those main categories (at most 16). "
+                            "A main category without its own Photo uses a photo of one of its products, and is "
+                            "left out while it has neither."},
     "sizes": {"model": Size, "columns": [("Name", "name"), ("Order", "order")], "fields": ["name", "order"],
               "search": ["name"]},
     "colours": {"model": Color, "columns": [("Colour", "hex_code"), ("Name", "name")], "fields": ["name", "hex_code"],
@@ -44,9 +48,16 @@ SECTIONS = {
                 "widgets": {"starts_at": date_time(), "ends_at": date_time()}, "search": ["code"],
                 "intro": "Coupon results (orders and sales) are in Reports > Campaigns."},
     "banners": {"model": Banner, "columns": [("Photo", "image"), ("Title", "title"), ("Place", "get_placement_display"),
-                                             ("Visible", "is_active"), ("Order", "order")], "fields": "__all__",
-                "search": ["title"], "intro": "Hero slides rotate at the top of the homepage. Editorial panels show in "
-                                             "pairs. The seasonal banner is the wide picture lower down."},
+                                             ("Visible", "is_active"), ("Order", "order"), ("From", "starts_at"),
+                                             ("Until", "ends_at")],
+                "fields": ["placement", "image", "mobile_image", "eyebrow", "title", "subtitle", "button_text", "link",
+                           "text_tone", "order", "starts_at", "ends_at", "is_active"],
+                "widgets": {"starts_at": date_time(), "ends_at": date_time()},
+                "search": ["title"], "intro": "Hero slides are the big promotional slider at the top of the homepage: "
+                                             "a desktop picture, an optional mobile picture, a headline, a button and "
+                                             "where it leads. Order sets the order; Show from and Show until schedule "
+                                             "a campaign. The slider moves on by itself unless you switch that off in "
+                                             "Settings > Homepage."},
     "collections": {"model": Collection, "columns": [("Photo", "image"), ("Name", "name"), ("On homepage", "is_featured")],
                     "fields": ["name", "description", "image", "products", "is_featured", "order"],
                     "widgets": {"products": forms.CheckboxSelectMultiple}, "search": ["name"]},

@@ -1,0 +1,5 @@
+{% if not user.is_authenticated %}<section class="mk-signin mk-wrap" aria-labelledby="mk-signin-title">
+  <h2 id="mk-signin-title">Sign in for a more personal sourcing experience</h2>
+  <p>Save products, keep your browsing history and follow your orders.</p>
+  <a class="mk-btn" href="{% url 'accounts:login' %}">Sign in</a> <a class="mk-btn mk-btn--outline" href="{% url 'accounts:register' %}">Create account</a>
+</section>{% endif %}

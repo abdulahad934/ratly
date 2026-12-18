@@ -15,6 +15,7 @@ from apps.core.models import ProductRail, RailItem
 from apps.core.site import clear as clear_site_cache, load_settings
 from apps.dashboard.models import AuditLog
 
+from .layout import switch_on
 from .test_admin_panel import LedgerTestCase
 
 
@@ -46,6 +47,10 @@ class RailTestCase(LedgerTestCase):
 
 
 class ShopRailTests(RailTestCase):
+    def setUp(self):
+        super().setUp()
+        switch_on("rail")
+
     def test_live_rail_hangs_real_products_on_the_homepage(self):
         page = self.client.get("/")
         self.assertContains(page, "Fresh off the rail")

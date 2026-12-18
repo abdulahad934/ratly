@@ -1,5 +1,67 @@
-{% extends "accounts/auth.html" %}{% block title %}Sign in | {{ BRAND.name }}{% endblock %}
-{% block auth %}<h1>Sign in</h1><p class="muted">Welcome back.</p>
-<form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">{% include "includes/form.html" %}<button class="btn btn--full">Sign in</button></form>
-{% if GOOGLE_READY %}<div class="or-divider">or</div><div class="google-below">{% include "includes/google_button.html" with mode="customer" next=next label="Continue with Google" %}</div>{% endif %}
-<p><a class="link" href="{% url 'accounts:password_reset' %}">Forgot your password?</a></p><p style="margin-top:10px">New here? <a class="link" href="{% url 'accounts:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a></p><p style="margin-top:10px"><a class="link" href="{% url 'dashboard:login' %}">Staff sign in</a></p>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Sign In | {{ BRAND.name }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex"><script src="{% static 'js/signin.js' %}" defer></script>{% endblock %}
+{% block content %}
+<section class="signin" aria-labelledby="signin-title">
+  <div class="mk-wrap signin__wrap">
+    <div class="signin__intro">
+      <div class="signin__art" aria-hidden="true">{% include "accounts/_signin_art.svg" %}</div>
+      <div class="signin__words">
+        <h1 id="signin-title">Sign In</h1>
+        <p>to shop gadgets, shoes, bags and watches from {{ BRAND.name }}, and follow your orders.</p>
+      </div>
+    </div>
+
+    <div class="signin__card">
+      {% if messages %}<div class="signin__messages" role="status">{% for m in messages %}<p class="signin__message signin__message--{{ m.level_tag }}">{{ m }}</p>{% endfor %}</div>{% endif %}
+      {% if form.non_field_errors %}<div class="signin__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+      <form method="post" action="{% url 'accounts:login' %}" novalidate>{% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="signin__field">
+          <label for="id_username">Email<span class="signin__req" aria-hidden="true">*</span></label>
+          <div class="signin__box">
+            {% icon "user" 18 %}
+            <input type="email" name="username" id="id_username" value="{{ form.username.value|default:'' }}" placeholder="you@example.com" autocomplete="username" inputmode="email" maxlength="254" required autofocus{% if form.username.errors %} aria-invalid="true" aria-describedby="username-error"{% endif %} data-clearable>
+            <button type="button" class="signin__clear" data-clear="id_username" aria-label="Clear email" hidden>{% icon "circle-x" 18 %}</button>
+          </div>
+          {% if form.username.errors %}<p class="signin__field-error" id="username-error">{{ form.username.errors.0 }}</p>{% endif %}
+        </div>
+        <div class="signin__field">
+          <label for="id_password">Password<span class="signin__req" aria-hidden="true">*</span></label>
+          <div class="signin__box signin__box--password">
+            {% icon "lock" 18 %}
+            <input type="password" name="password" id="id_password" placeholder="Password" autocomplete="current-password" required{% if form.password.errors %} aria-invalid="true" aria-describedby="password-error"{% endif %}>
+            <button type="button" class="signin__eye" data-reveal="id_password" aria-controls="id_password" aria-pressed="false" aria-label="Show password" hidden>{% icon "eye" 18 %}{% icon "eye-off" 18 %}</button>
+            <a class="signin__forgot" href="{% url 'accounts:password_reset' %}">Forgot?</a>
+          </div>
+          {% if form.password.errors %}<p class="signin__field-error" id="password-error">{{ form.password.errors.0 }}</p>{% endif %}
+        </div>
+        <button class="signin__submit">Sign In</button>
+      </form>
+
+      <p class="signin__or"><span>Or sign in with</span></p>
+      <div class="signin__social">
+        {% if GOOGLE_READY %}
+        <form method="post" action="{% url 'accounts:google_start' %}">{% csrf_token %}<input type="hidden" name="mode" value="customer"><input type="hidden" name="next" value="{{ next }}">
+          <button class="signin__provider" aria-label="Sign in with Google">{% include "accounts/_google_mark.svg" %}</button></form>
+        {% else %}
+        <span class="signin__provider is-off" role="img" aria-label="Google sign-in is not available yet">{% include "accounts/_google_mark.svg" %}</span>
+        {% endif %}
+        {% if FACEBOOK_READY %}
+        <form method="post" action="{% url 'accounts:social_start' 'facebook' %}">{% csrf_token %}<input type="hidden" name="mode" value="customer"><input type="hidden" name="next" value="{{ next }}">
+          <button class="signin__provider" aria-label="Sign in with Facebook">{% include "accounts/_facebook_mark.svg" %}</button></form>
+        {% else %}
+        <span class="signin__provider is-off" role="img" aria-label="Facebook sign-in is not available yet">{% include "accounts/_facebook_mark.svg" %}</span>
+        {% endif %}
+      </div>
+      {% if not GOOGLE_READY and not FACEBOOK_READY %}<p class="signin__note">Google and Facebook sign-in are not available yet. Please use your email and password.</p>
+      {% elif not GOOGLE_READY %}<p class="signin__note">Google sign-in is not available yet.</p>
+      {% elif not FACEBOOK_READY %}<p class="signin__note">Facebook sign-in is not available yet.</p>
+      {% else %}<p class="signin__note">New to {{ BRAND.name }}? Google or Facebook creates your account. <a href="{% url 'accounts:data_deletion' %}">What we keep</a></p>{% endif %}
+
+      <p class="signin__new">New here? <a href="{% url 'accounts:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Register</a></p>
+    </div>
+  </div>
+  <p class="mk-wrap signin__staff"><a href="{% url 'dashboard:login' %}">Staff sign in</a></p>
+</section>
+{% endblock %}

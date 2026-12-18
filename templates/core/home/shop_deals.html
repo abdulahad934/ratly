@@ -1,0 +1,4 @@
+{% if deals %}<section class="sh-section mk-wrap" aria-labelledby="sh-deals-title" id="deals">
+  <div class="sh-head"><h2 id="sh-deals-title">Deals you can&rsquo;t miss</h2><a class="sh-head__all" href="{% url 'catalog:sale' %}">View all deals{% icon "chevron-right" 16 %}</a></div>
+  <div class="mk-grid sh-grid">{% for product in deals %}{% include "includes/market_card.html" with compact=1 %}{% endfor %}</div>
+</section>{% endif %}

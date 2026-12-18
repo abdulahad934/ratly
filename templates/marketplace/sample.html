@@ -1,0 +1,9 @@
+{% extends "accounts/base.html" %}
+{% block account %}<p><a class="link" href="{% url 'marketplace:samples' %}{% if not as_buyer %}?box=selling{% endif %}">← All sample requests</a></p>
+<div class="mk-panel__row"><h2>Sample of {{ item.product_name }}</h2><span class="mk-state mk-state--{{ item.status }}">{{ item.get_status_display }}</span></div>
+{% include "marketplace/_product_line.html" with product=item.product %}
+<dl class="mk-facts"><div><dt>Option</dt><dd>{{ item.options|default:"Standard" }}</dd></div><div><dt>Quantity</dt><dd>{{ item.quantity }}</dd></div><div><dt>Sample price</dt><dd>{{ item.unit_price|bdt }} each · {{ item.total|bdt }}</dd></div><div><dt>{% if as_buyer %}From{% else %}Customer{% endif %}</dt><dd>{% if as_buyer %}{{ BRAND.name }}{% else %}{{ item.buyer.get_full_name|default:item.buyer.email }}{% endif %}</dd></div><div><dt>Phone</dt><dd>{{ item.phone }}</dd></div><div><dt>Address</dt><dd>{{ item.address }}</dd></div></dl>
+{% if item.note %}<div class="mk-panel"><h3>Buyer's note</h3><p>{{ item.note|linebreaksbr }}</p></div>{% endif %}
+{% if item.seller_note %}<div class="mk-panel"><h3>Message from the seller</h3><p>{{ item.seller_note|linebreaksbr }}</p></div>{% endif %}
+{% if as_buyer %}{% if item.status == "requested" %}<form method="post" data-confirm="Cancel this sample request?">{% csrf_token %}<button class="mk-btn mk-btn--outline mk-btn--small" name="cancel" value="1">Cancel request</button></form>{% endif %}
+{% elif form and item.next_statuses %}<h3 class="mk-h3">Update the request</h3><form method="post" class="mk-form" novalidate>{% csrf_token %}{% include "includes/form.html" %}<button class="mk-btn">Save</button></form>{% endif %}{% endblock %}

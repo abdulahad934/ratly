@@ -23,6 +23,9 @@ class LoginView(auth_views.LoginView):
     template_name = "accounts/login.html"
     authentication_form = LoginForm
 
+    def get_context_data(self, **kwargs):
+        return {**super().get_context_data(**kwargs), "messages_inline": True}  # shown inside the sign-in card
+
     def get_initial(self):
         # Pre-fill the email when Google sign-in sent the person here to use their password once.
         return {"username": self.request.GET.get("email", "")[:254]}
@@ -123,10 +126,20 @@ def profile(request):
         form.save()
         messages.success(request, "Your details were saved.")
         return redirect("accounts:profile")
-    from . import google
+    from . import google, social
+    linked = {a.provider: a for a in request.user.social_accounts.all()}
+    providers = [{"code": code, "label": p["label"], "account": linked.get(code), "ready": social.configured(code),
+                  "can_disconnect": social.other_sign_in_methods(request.user, code) > 0}
+                 for code, p in social.PROVIDERS.items()]
     return render(request, "accounts/profile.html", {
         "tab": "profile", "form": form, "title": "My details", "google": getattr(request.user, "google", None),
-        "google_ready": google.configured(), "has_password": request.user.has_usable_password()})
+        "google_ready": google.configured(), "has_password": request.user.has_usable_password(),
+        "google_can_disconnect": social.other_sign_in_methods(request.user, "google") > 0, "providers": providers})
+
+
+def data_deletion(request):
+    """Public page explaining how to remove data received from Google or Facebook (Meta asks for this URL)."""
+    return render(request, "accounts/data_deletion.html")
 
 
 @login_required

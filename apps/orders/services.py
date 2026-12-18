@@ -10,7 +10,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from apps.cart.models import Cart
-from apps.cart.services import cart_items, is_sellable
+from apps.cart.services import cart_items, is_sellable, moq_problem
 from apps.stock import services as stock
 from apps.core.site import site
 
@@ -67,6 +67,8 @@ def place_order(cart, details, coupon_code, user, expected_goods):
     for item in items:
         if not is_sellable(item.variant):
             raise OrderError(f"{item.variant} is no longer available. Please update your bag.")
+    if problem := moq_problem(items):
+        raise OrderError(problem)
     if details["payment_method"] == Order.Method.COD and cod_blocked(user, details["phone"]):
         raise OrderError("Cash on Delivery is not available for this account. Please choose bKash or Nagad.")
 
@@ -84,7 +86,7 @@ def place_order(cart, details, coupon_code, user, expected_goods):
                          "Please update your bag.")
     OrderItem.objects.bulk_create([OrderItem(
         order=order, product=i.variant.product, variant=i.variant, name=i.variant.product.name,
-        sku=i.variant.sku, options=i.variant.label, unit_price=i.variant.product.current_price,
+        sku=i.variant.sku, options=i.variant.label, unit_price=i.unit_price,
         unit_cost=i.variant.product.cost_price, quantity=i.quantity) for i in items])
     if prices["coupon"]:
         Coupon.objects.filter(pk=prices["coupon"].pk).update(used_count=F("used_count") + 1)

@@ -1,0 +1,20 @@
+<section class="mk-home-cats mk-wrap" aria-labelledby="mk-cats-title">
+  <nav class="mk-side" aria-label="All categories">
+    <h2 class="mk-side__title">{% icon "menu" 16 %}All categories</h2>
+    <ul class="mk-side__list">{% for c in MENU.tree %}<li><a href="{{ c.url }}">{% icon c.icon 18 %}<span>{{ c.name }}</span></a></li>{% endfor %}</ul>
+  </nav>
+  <div class="mk-box mk-foryou">
+    <div class="mk-box__head"><h2 id="mk-cats-title">Categories for you</h2><a class="mk-box__more" href="{% url 'catalog:popular' %}">View more</a></div>
+    <ul class="mk-circles mk-circles--home">{% for c in MENU.for_you|slice:":12" %}{% include "marketplace/_circle.html" %}{% endfor %}</ul>
+  </div>
+  <div class="mk-box mk-recent">
+    {% if recent %}
+    <div class="mk-box__head"><h2>Recently viewed</h2></div>
+    <ul class="mk-recent__list">{% for p in recent|slice:":4" %}<li><a href="{{ p.get_absolute_url }}">{% with i=p.primary_image %}{% if i %}<img src="{{ i.image|thumb:200 }}" alt="" loading="lazy">{% endif %}{% endwith %}<span class="mk-recent__name">{{ p.name }}</span><b>{{ p.current_price|bdt }}</b></a></li>{% endfor %}</ul>
+    {% elif market_promo %}
+    <a class="mk-promo" href="{{ market_promo.link|default:'#' }}"><img src="{{ market_promo.image|thumb:700 }}" alt="" loading="lazy"><span class="mk-promo__text"><b>{{ market_promo.title }}</b>{% if market_promo.subtitle %}<small>{{ market_promo.subtitle }}</small>{% endif %}</span></a>
+    {% else %}
+    <div class="mk-sell"><h2>Buying in bulk?</h2><p>Tell us what you need and how many, and we will send you a quotation.</p><a class="mk-btn" href="{% url 'marketplace:rfq_new' %}">Request a quotation</a></div>
+    {% endif %}
+  </div>
+</section>

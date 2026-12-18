@@ -5,7 +5,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from apps.accounts.models import ShippingAddress
-from apps.cart.services import cart_items, get_cart
+from apps.cart.services import cart_items, get_cart, moq_problem
 from apps.core.ratelimit import client_ip, ratelimit
 from apps.marketing.middleware import campaign_from
 from apps.payments.gateways import payment_methods
@@ -25,6 +25,9 @@ def checkout(request):
     items = cart_items(cart)
     if not items:
         messages.info(request, "Your bag is empty.")
+        return redirect("cart:detail")
+    if problem := moq_problem(items):
+        messages.error(request, problem)
         return redirect("cart:detail")
     code = request.session.get("coupon", "")
     user = request.user

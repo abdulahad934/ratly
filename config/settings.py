@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "apps.couriers",
     "apps.finance",
     "apps.marketing",
+    "apps.marketplace",
     "apps.dashboard",
 ]
 
@@ -94,6 +95,7 @@ TEMPLATES = [{
             "django.contrib.auth.context_processors.auth",
             "django.contrib.messages.context_processors.messages",
             "apps.core.context_processors.store",
+            "apps.marketplace.context_processors.market",
         ],
         "builtins": ["apps.core.templatetags.store", "django.templatetags.static"],
     },
@@ -226,6 +228,9 @@ COURIERS = {
 # Google sign-in (OpenID Connect). Create a "Web application" OAuth client in Google Cloud Console and put the
 # values in .env; with either missing, the Google buttons stay hidden. Only the openid, email and profile scopes are used.
 GOOGLE_OAUTH = {"client_id": env("GOOGLE_CLIENT_ID"), "client_secret": env("GOOGLE_CLIENT_SECRET")}
+# Facebook sign-in (apps/accounts/social.py). With either value missing the Facebook button shows "not available".
+FACEBOOK_OAUTH = {"client_id": env("FACEBOOK_APP_ID"), "client_secret": env("FACEBOOK_APP_SECRET"),
+                  "version": env("FACEBOOK_GRAPH_VERSION", "v21.0")}
 
 SMS = {"api_url": env("SMS_API_URL", "https://bulksmsbd.net/api/smsapi"), "api_key": env("SMS_API_KEY"),
        "sender_id": env("SMS_SENDER_ID")}
@@ -244,6 +249,8 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 X_FRAME_OPTIONS = "DENY"
+# Product cards: step through the photos automatically while the mouse is over a card (off by default).
+MARKET_CARD_HOVER_AUTOPLAY = env_bool("MARKET_CARD_HOVER_AUTOPLAY")
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 if SITE_URL.startswith("https://"):
     SESSION_COOKIE_SECURE = True

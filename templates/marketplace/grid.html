@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}Just for you | {{ BRAND.name }}{% endblock %}
+{% block content %}<div class="mk-page mk-wrap"><div class="mk-section-head"><h1>Just for you</h1></div>
+<div class="mk-grid">{% for product in grid %}{% include "includes/market_card.html" %}{% endfor %}</div>
+{% with page=grid %}{% include "includes/pager.html" %}{% endwith %}</div>{% endblock %}

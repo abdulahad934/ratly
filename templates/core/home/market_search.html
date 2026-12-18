@@ -1,0 +1,11 @@
+<section class="mk-hero" aria-labelledby="mk-hero-title">
+  <div class="mk-wrap">
+    <h1 class="mk-hero__title" id="mk-hero-title">Find gadgets, electronics and everyday products</h1>
+    <form class="mk-hero__form" action="{% url 'catalog:search' %}" role="search" data-hero-search>
+      <div class="mk-hero__box">
+        <input type="search" name="q" placeholder="Search products, for example power bank or earbuds" aria-label="What are you looking for?" required maxlength="80" autocomplete="off">
+        <button class="mk-hero__go">{% icon "search" 18 %}<span>Search</span></button>
+      </div>
+    </form>
+  </div>
+</section>

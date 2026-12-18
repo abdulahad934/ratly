@@ -1,0 +1,4 @@
+{% for name, values in option_groups %}<fieldset class="pick{% if name == 'Colour' %} pick--colour{% endif %}"><legend>{{ name }}: <b data-picked-label></b></legend><div class="options">
+  {% for value, hex, photo in values %}<label class="option{% if photo %} option--photo{% endif %}"><input type="radio" name="opt-{{ forloop.parentloop.counter }}" data-group="{{ name }}" value="{{ value }}"{% if values|length == 1 %} checked{% endif %}><span>{% if photo %}<img src="{{ photo.image|thumb:200 }}" alt="" width="36" height="36" loading="lazy">{% elif hex %}<i class="dot" style="background:{{ hex }}"></i>{% endif %}{{ value }}</span></label>{% endfor %}
+</div></fieldset>{% endfor %}
+<noscript><div class="field"><label>Option <select name="variant">{% for v in product.variants.all %}{% if v.stock %}<option value="{{ v.pk }}">{{ v.label|default:"Standard" }}</option>{% endif %}{% endfor %}</select></label></div></noscript>

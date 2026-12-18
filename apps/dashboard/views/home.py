@@ -263,6 +263,9 @@ def attention(user):
         if user.has_perm("core.view_contactmessage"):
             add(items, ContactMessage.objects.filter(is_handled=False).count(), "message{s} to answer",
                 "/dashboard/manage/messages/", "message-square")
+        from .messages import waiting_count
+        add(items, waiting_count(user), "conversation{s} waiting for a reply", "/dashboard/messages/?state=pending",
+            "message-circle")
         if user.has_perm("couriers.view_shipment"):
             from apps.couriers.models import Shipment
             add(items, Shipment.objects.filter(status="returning").count(), "parcel{s} coming back",

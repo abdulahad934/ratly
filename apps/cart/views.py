@@ -67,16 +67,20 @@ def number(value, default):
 def add(request):
     variant = get_variant(number(request.POST.get("variant"), 0))
     if variant is None:
-        return cart_response(request, False, "Please choose an available size and colour.")
-    quantity = max(1, min(number(request.POST.get("quantity"), 1), MAX_PER_ITEM))
+        return cart_response(request, False, "Please choose an available option.")
+    quantity = max(1, min(number(request.POST.get("quantity"), 1), variant.product.max_quantity))
     saved, problem = set_quantity(get_cart(request, create=True), variant, quantity, add=True)
+    if request.POST.get("buy_now") and saved and not wants_json(request):
+        if problem:
+            messages.info(request, problem)
+        return redirect("orders:checkout")  # checkout checks the MOQ and stock again before taking the order
     return cart_response(request, bool(saved), problem or f"{variant.product.name} was added to your bag.")
 
 
 @require_POST
 def update(request, item_id):
     item = get_object_or_404(CartItem, pk=item_id, cart=get_cart(request))
-    quantity = max(0, min(number(request.POST.get("quantity"), item.quantity), MAX_PER_ITEM))
+    quantity = max(0, min(number(request.POST.get("quantity"), item.quantity), item.variant.product.max_quantity))
     if quantity == 0:
         item.delete()
         return cart_response(request, True, "Item removed.")

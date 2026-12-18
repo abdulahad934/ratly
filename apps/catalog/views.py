@@ -1,3 +1,5 @@
+import json
+import re
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -6,10 +8,13 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Max, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 from rest_framework import permissions, viewsets
 
 from apps.cart.models import WishlistItem
+from apps.core.site import site
+from apps.core.templatetags.store import thumb
 from apps.orders.models import Order, OrderItem
 
 from .forms import ReviewForm
@@ -55,6 +60,10 @@ def listing(request, products, title, intro="", category=None, default_sort="new
         products = products.on_sale()
     if get.get("new"):
         products = products.filter(is_new_arrival=True)
+    if get.get("wholesale"):
+        products = products.wholesale()
+    if get.get("dropship"):
+        products = products.filter(dropshipping=True)
     if sub := get.get("sub"):
         products = products.filter(category__slug=sub)
     # Size, colour and stock must match on the same variant.
@@ -85,7 +94,8 @@ def listing(request, products, title, intro="", category=None, default_sort="new
         "all_sizes": Size.objects.filter(productvariant__product__in=ids).distinct(),
         "all_colors": Color.objects.filter(productvariant__product__in=ids).distinct(),
         "chosen_sizes": sizes, "chosen_colors": colors,
-        "filter_count": len(sizes) + len(colors) + sum(bool(get.get(k)) for k in ("min", "max", "stock", "sale", "new")),
+        "filter_count": len(sizes) + len(colors) + sum(bool(get.get(k)) for k in (
+            "min", "max", "stock", "sale", "new", "wholesale", "dropship", "verified")),
         "highest": base.aggregate(m=Max("price"))["m"], **extra,
     })
 
@@ -113,6 +123,16 @@ def popular(request):
 
 def sale(request):
     return listing(request, Product.objects.visible().on_sale(), "Sale", "Selected pieces at a reduced price.")
+
+
+def wholesale(request):
+    return listing(request, Product.objects.visible().wholesale(), "Wholesale",
+                   "Products with a minimum order quantity or lower prices for larger orders.")
+
+
+def dropshipping(request):
+    return listing(request, Product.objects.visible().filter(dropshipping=True), "Dropshipping",
+                   "Products we ship single orders of straight to your customer.")
 
 
 def collection(request, slug):
@@ -150,27 +170,78 @@ def has_received(user, product):
     return OrderItem.objects.filter(order__user=user, order__status=Order.Status.DELIVERED, product=product).exists()
 
 
+def days_range(text):
+    """'1-2 working days' -> (1, 2); None when the text has no numbers."""
+    numbers = [int(n) for n in re.findall(r"\d+", text or "")][:2]
+    return (numbers[0], numbers[-1]) if numbers else None
+
+
 def product_context(product):
+    """What the buy form needs: options, per-option stock, price and photo, and the price tiers."""
     variants = list(product.variants.all())
     from apps.marketing.models import Promotion, PromotionItem
     flash = (PromotionItem.objects.filter(product=product, promotion__is_flash=True,
                                           promotion__status=Promotion.Status.RUNNING)
              .values_list("promotion__ends_at", flat=True).first()) if product.discount_price is not None else None
+    data = [{"id": v.pk, "o": dict(v.options), "stock": v.stock, "adj": str(v.price_adjustment),
+             "sku": v.sku, "img": thumb(v.image.image, 1400) if v.image_id and v.image.image else ""}
+            for v in variants]
+    tiers = [[product.moq, str(product.current_price)]] + [
+        [t.min_quantity, str(t.price)] for t in product.tiers if t.min_quantity > product.moq]
+    groups = product.option_groups()
+    # A product with one plain option needs no picker.
+    if len(variants) == 1 and not variants[0].options:
+        groups = []
     return {
-        "product": product, "in_stock": product.stock > 0, "flash_ends": flash,
-        "variant_data": [{"id": v.pk, "size": v.size_id, "color": v.color_id, "stock": v.stock} for v in variants],
+        "product": product, "in_stock": product.stock > 0, "flash_ends": flash, "option_groups": groups,
+        "variants_json": json.dumps(data, separators=(",", ":")),
+        "tiers_json": json.dumps(tiers, separators=(",", ":")),
     }
 
 
+def delivery_rows(product):
+    """[(method, days text, cost or None, note, (earliest, latest) or None)] for the shipping box."""
+    rows = []
+    for option in product.shipping_options.all():
+        rows.append((option.get_method_display(), f"{option.days_min}-{option.days_max} days", option.cost,
+                     option.note, option.window))
+    if not rows and product.origin == "BD":
+        # The store's own courier rates (the ones checkout charges) when the product has no shipping options.
+        delivery = site()["DELIVERY"]
+        for label, cost, days in (("Inside Dhaka", delivery["inside_dhaka"], delivery["inside_dhaka_days"]),
+                                  ("Outside Dhaka", delivery["outside_dhaka"], delivery["outside_dhaka_days"])):
+            span = days_range(days)
+            rows.append((label, days, cost, "", product.delivery_window(*span) if span else None))
+    return rows
+
+
+RECENT_KEEP = 12
+
+
+def remember_viewed(request, product):
+    """Browsing history for the homepage: the last products this visitor opened, newest first."""
+    recent = [pk for pk in request.session.get("recent", []) if isinstance(pk, int) and pk != product.pk]
+    request.session["recent"] = [product.pk] + recent[:RECENT_KEEP - 1]
+
+
 def product(request, slug):
-    item = get_object_or_404(Product.objects.visible().for_cards(), slug=slug)
+    from apps.marketplace.selectors import with_sold
+    item = get_object_or_404(with_sold(Product.objects.visible().for_cards()).prefetch_related(
+        "specs", "certificates", "shipping_options", "variants__image"), slug=slug)
+    remember_viewed(request, item)
     related = Product.objects.visible().for_cards().exclude(pk=item.pk)
     main = item.main_category
     user = request.user
     reviewed = user.is_authenticated and item.reviews.filter(user=user).exists()
+    specs = list(item.specs.all())
+    first = {}
+    for n, spec in enumerate(specs):
+        first.setdefault(spec.group, n)
+    specs.sort(key=lambda spec: first[spec.group])  # keeps each heading's rows together, in the order typed
     return render(request, "catalog/product.html", {
-        **product_context(item),
-        "related": related.filter(Q(category=main) | Q(category__parent=main))[:4],
+        **product_context(item), "specs": specs, "spec_groups": any(s.group for s in specs),
+        "delivery": delivery_rows(item),
+        "related": related.filter(Q(category=main) | Q(category__parent=main))[:6],
         "reviews": item.reviews.filter(is_approved=True).select_related("user")[:30],
         "rating": item.rating_summary(), "reviewed": reviewed,
         "review_form": ReviewForm() if user.is_authenticated and not reviewed and has_received(user, item) else None,
