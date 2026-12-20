@@ -1,0 +1,56 @@
+{# Log In and Sign Up popup. Opened by js/auth-popup.js from any [data-auth-open] link and after a guest's Add to Cart; without JavaScript those links open the full pages. Server side: apps/accounts/phone.py, popup.py and LoginView. #}
+<dialog class="auth-pop" id="auth-popup" aria-labelledby="auth-title-login"
+  data-login="{% url 'accounts:login' %}" data-send="{% url 'accounts:phone_send' %}" data-verify="{% url 'accounts:phone_verify' %}" data-session="{% url 'accounts:session' %}"{% if AUTH_POPUP.notice %} data-open-now{% if AUTH_POPUP.notice.next %} data-next="{{ AUTH_POPUP.notice.next }}"{% endif %}{% endif %}>
+  <div class="auth-pop__box">
+    <button type="button" class="close" data-close aria-label="Close">{% icon "x" 22 %}</button>
+    <p class="auth-pop__brand" aria-hidden="true">{% include "includes/logo.html" %}</p>
+    <p class="auth-pop__saved" data-auth-saved hidden>{% icon "shopping-bag" 18 %}<span><b>Your item is saved in your cart.</b> Log in or sign up to open it.</span></p>
+    <p class="auth-pop__notice" data-auth-notice role="alert">{{ AUTH_POPUP.notice.text }}</p>
+
+    <section data-auth-panel="login">
+      <h2 id="auth-title-login" tabindex="-1">Log In</h2>
+      <div class="auth-pop__ways" role="group" aria-label="How to log in">
+        <button type="button" data-auth-way="email" aria-pressed="true">Email</button>
+        <button type="button" data-auth-way="phone" aria-pressed="false">Mobile number</button>
+      </div>
+      <form data-auth-email method="post" action="{% url 'accounts:login' %}" novalidate>{% csrf_token %}<input type="hidden" name="next">
+        <div class="auth-pop__field"><label for="auth-email">Email</label>
+          <input type="email" id="auth-email" name="username" value="{{ AUTH_POPUP.notice.email }}" autocomplete="username" inputmode="email" maxlength="254" required aria-describedby="auth-email-error"></div>
+        <div class="auth-pop__field"><span class="auth-pop__row"><label for="auth-password">Password</label><a href="{% url 'accounts:password_reset' %}">Forgot password?</a></span>
+          <span class="auth-pop__secret"><input type="password" id="auth-password" name="password" autocomplete="current-password" required aria-describedby="auth-email-error"><button type="button" data-auth-eye aria-pressed="false" aria-controls="auth-password" aria-label="Show password">{% icon "eye" 18 %}{% icon "eye-off" 18 %}</button></span></div>
+        <p class="auth-pop__error" id="auth-email-error" data-auth-error role="alert"></p>
+        <button class="auth-pop__main">Log In</button>
+      </form>
+      <form data-auth-phone="login" method="post" action="{% url 'accounts:phone_send' %}" novalidate hidden>{% csrf_token %}<input type="hidden" name="purpose" value="login"><input type="hidden" name="next">
+        {% include "includes/_auth_phone.html" with uid="login" %}
+        <p class="auth-pop__hint">Use the number you verified by SMS.</p>
+      </form>
+      {% include "includes/_auth_social.html" %}
+      <p class="auth-pop__switch">Don't have an account? <button type="button" data-auth-show="signup">Sign Up</button></p>
+    </section>
+
+    <section data-auth-panel="signup" hidden>
+      <h2 id="auth-title-signup" tabindex="-1">Sign Up</h2>
+      <form data-auth-phone="signup" method="post" action="{% url 'accounts:phone_send' %}" novalidate>{% csrf_token %}<input type="hidden" name="purpose" value="signup"><input type="hidden" name="next">
+        {% include "includes/_auth_phone.html" with uid="signup" consent=1 %}
+      </form>
+      {% include "includes/_auth_social.html" with agree=1 %}
+      <p class="auth-pop__switch">Already have an account? <button type="button" data-auth-show="login">Log In</button></p>
+      <p class="auth-pop__switch auth-pop__switch--small"><a href="{% url 'accounts:register' %}" data-auth-email-signup>Sign up with email</a></p>
+    </section>
+
+    <section data-auth-panel="code" hidden>
+      <h2 id="auth-title-code" tabindex="-1">Enter code</h2>
+      <p class="auth-pop__hint">We sent a 6-digit code to <b data-auth-number></b>. It works for 5 minutes.</p>
+      <form data-auth-code method="post" action="{% url 'accounts:phone_verify' %}" novalidate>{% csrf_token %}<input type="hidden" name="next">
+        <div class="auth-pop__field"><label for="auth-code">SMS code</label>
+          <input class="auth-pop__code" id="auth-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required aria-describedby="auth-code-error"></div>
+        <p class="auth-pop__error" id="auth-code-error" data-auth-error role="alert"></p>
+        <button class="auth-pop__main">Verify</button>
+      </form>
+      <p class="auth-pop__switch"><button type="button" data-auth-resend>Resend code</button></p>
+      <p class="auth-pop__switch auth-pop__switch--small"><button type="button" data-auth-change>Change number</button></p>
+    </section>
+  </div>
+</dialog>
+<script src="{% static 'js/auth-popup.js' %}" defer></script>{% if GOOGLE_READY %}<script src="{% static 'js/google-button.js' %}" defer></script>{% endif %}

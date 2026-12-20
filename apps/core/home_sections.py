@@ -1,21 +1,35 @@
 """The homepage sections the owner can switch on, off and reorder in Dashboard > Homepage.
 
-The store homepage (banner slider, shortcut strip, category circles, deals and the product catalogue) comes first
-and is on by default. The earlier sections (department rows, wholesale, the fashion-store sections) are still
+The footwear homepage (banner slider, categories, sizes, new arrivals, collections, offers, more products and customer
+services) comes first and is on by default. The earlier sections (department rows, wholesale, the fashion-store sections) are still
 available, switched off by default. A layout saved before the store homepage existed is treated as not saved
 yet, so the store homepage shows until the owner saves a new layout.
 """
 
 # (key, label, description, on by default)
 SECTIONS = [
-    ("shop_hero", "Promotional banner slider", "Banners & Sliders, placement Hero: desktop and mobile pictures, "
+    ("shop_hero", "Promotional banner slider", "Banners & Sliders, placement Hero: background, product picture, "
                                                "headline, button, order and schedule", True),
-    ("shop_shortcuts", "Shortcut strip", "New arrivals, deals and departments that have products, plus the delivery, "
-                                         "returns and payment promises from Settings", True),
-    ("shop_categories", "Recommended categories", "One row of category circles (tick Trending on main categories "
-                                                  "to choose them)", True),
-    ("shop_deals", "Deals you can't miss", "Products with a real sale price; hidden while there are none", True),
-    ("shop_catalogue", "Product catalogue", "Every published product not shown in Deals, with Load more", True),
+    ("shop_categories", "Shop by Category", "Departments, then Sandals, Sneakers and Formal, when they have products "
+                                            "(tick Trending on categories to choose others)", True),
+    ("shop_sizes", "Shop by Size", "The EU sizes that are in stock now, with a link to the size guide", True),
+    ("shop_new", "New Arrivals", "A slider of footwear marked as new. Products without a position come first", True),
+    ("shop_gender", "Shop Collections", "The Men's and Women's collections, and Kids and Unisex once they have "
+                                        "products", True),
+    ("shop_deals", "Offers", "A slider of products with a real sale price; hidden while there are none", True),
+    ("shop_catalogue", "More Products", "The rest of the catalogue with Load More: first the products that are not in "
+                                        "the sliders above", True),
+    ("shop_services", "Customer services", "Cash on Delivery, the size guide and order tracking", True),
+    ("shop_best", "Best Sellers", "Counted from real orders; hidden until there are some", False),
+    ("shop_men", "Men's products", "A row of the Men department", False),
+    ("shop_women", "Women's products", "A row of the Women department", False),
+    ("shop_sandals", "Sandals", "Sandals, slides, flip-flops and slippers of every department", False),
+    ("shop_sneakers", "Sneakers & Sports Shoes", "Sneakers, running, walking and training shoes", False),
+    ("shop_formal", "Formal Shoes", "Oxfords, derbies, brogues, loafers and monk straps", False),
+    ("shop_trending", "Trending", "Most ordered and most saved footwear; hidden until there is some", False),
+    ("shop_recommended", "Recommendations", "Like what the visitor opened last, otherwise featured products", False),
+    ("shop_shortcuts", "Shortcut strip", "New arrivals, offers and departments that have products, plus the delivery, "
+                                         "returns and payment promises from Settings", False),
     ("market_search", "Marketplace search", "Large product search", False),
     ("market_trust", "Why buy here", "Sold by the store, wholesale prices, payment and delivery", False),
     ("market_categories", "Categories for you", "Category sidebar, category circles and recently viewed", False),
@@ -56,7 +70,9 @@ LABELS = {key: label for key, label, _, _ in SECTIONS}
 DEFAULT_ON = {key for key, _, _, on in SECTIONS if on}
 MARKET_KEYS = {key for key in KEYS if key.startswith("market_")}
 GADGET_KEYS = {"market_mobile", "market_computers", "market_smarthome", "market_audio", "market_power", "market_travel"}
-STORE_KEYS = {"shop_hero", "shop_shortcuts", "shop_categories", "shop_deals", "shop_catalogue"}
+STORE_KEYS = {key for key in KEYS if key.startswith("shop_")}
+# Earlier gadget and fashion sections: the builder lists them only while they are switched on.
+OLD_KEYS = MARKET_KEYS - {"market_search", "market_trust", "market_signin", "market_wholesale", "market_dropship"}
 
 
 def default():

@@ -45,6 +45,7 @@ urlpatterns = [
     path("abandoned-carts/<int:pk>/remind/", customers.abandoned_remind, name="abandoned_remind"),
     # Catalogue
     path("products/", catalog.products, name="products"),
+    path("products/needs-review/", catalog.needs_review, name="needs_review"),
     path("products/bulk/", catalog.products_bulk, name="products_bulk"),
     path("products/import/", catalog.products_import, name="products_import"),
     path("products/import/template.csv", catalog.import_template, name="products_template"),

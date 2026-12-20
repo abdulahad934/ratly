@@ -233,7 +233,8 @@ FACEBOOK_OAUTH = {"client_id": env("FACEBOOK_APP_ID"), "client_secret": env("FAC
                   "version": env("FACEBOOK_GRAPH_VERSION", "v21.0")}
 
 SMS = {"api_url": env("SMS_API_URL", "https://bulksmsbd.net/api/smsapi"), "api_key": env("SMS_API_KEY"),
-       "sender_id": env("SMS_SENDER_ID")}
+       "sender_id": env("SMS_SENDER_ID"),
+       "code_daily_limit": int(env("SMS_CODE_DAILY_LIMIT", "300"))}  # sign-in codes a day for the whole shop
 
 if PREVIEW_MODE:
     # A preview never takes money, books parcels or sends text messages, whatever is in its environment.

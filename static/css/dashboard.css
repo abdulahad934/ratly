@@ -1024,3 +1024,5 @@ td .who .icon { color: var(--gold); }
   .msg-back { display: inline-block; margin-bottom: 4px; }
   .msg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.todo-list { display: grid; gap: 3px; margin: 0; padding-left: 16px; list-style: disc; }

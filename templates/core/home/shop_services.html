@@ -1,0 +1,5 @@
+<nav class="st-services mk-wrap" aria-label="Customer services"><ul>
+  {% if "Cash on Delivery" in PAY_METHODS %}<li><a href="{% url 'core:delivery' %}">{% icon "truck" 26 %}Cash on Delivery</a></li>{% endif %}
+  <li><a href="{% url 'core:size_guide' %}">{% icon "ruler" 26 %}Size Guide</a></li>
+  <li><a href="{% url 'orders:track' %}">{% icon "map-pin" 26 %}Track Order</a></li>
+</ul></nav>

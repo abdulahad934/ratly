@@ -179,9 +179,9 @@ class ApplyTests(ReshapeTestCase):
             for name in ["Silk Dress", "Biker Jacket", "Romper", "Women&#x27;s Fashion", "Men&#x27;s Fashion"]:
                 self.assertNotIn(name, page, url)
         home = visitor.get("/").content.decode()
-        for name in ["Shoes &amp; Footwear", "Bags &amp; Travel Accessories", "Watches &amp; Wearables",
-                     "Smart Gadgets &amp; Electronics"]:
+        for name in ["Shoes &amp; Footwear", "Bags &amp; Travel Accessories"]:  # departments with products
             self.assertIn(name, home)
+        self.assertNotIn("Smart Gadgets &amp; Electronics", home)  # nothing to sell in it yet
 
 
 class HomepageRowTests(ReshapeTestCase):
@@ -206,11 +206,13 @@ class HomepageRowTests(ReshapeTestCase):
         self.assertIn("Pocket Power Bank", power)
         self.assertIn("Pocket Power Bank", self.section(page, "row-market_new"))
         self.assertNotIn('id="row-market_audio"', page)  # nothing published in that department
-        # The gadget rows hold gadgets only; shoes, bags and the classic watch are in the store catalogue.
+        # The gadget rows hold gadgets only; shoes, bags and the classic watch are in More Products (Load more).
+        from apps.marketplace.selectors import grid_page
+        catalogue = [p.name for n in range(1, grid_page(1).paginator.num_pages + 1) for p in grid_page(n)]
         rows = "".join(self.section(page, f"row-{key}") for key in ("market_power", "market_new"))
         for name in ("Mesh Runner", "Slim Watch", "Satchel"):
             self.assertNotIn(name, rows)
-            self.assertIn(name, page)
+            self.assertTrue(any(name in found for found in catalogue), name)
             self.assertEqual(self.client.get(Product.objects.get(name__contains=name).get_absolute_url()).status_code, 200)
 
     def test_shoe_and_bag_rows_can_be_switched_back_on(self):

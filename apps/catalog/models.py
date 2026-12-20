@@ -1,5 +1,5 @@
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -47,6 +47,20 @@ class SluggedModel(models.Model):
         super().save(*args, **kwargs)
 
 
+class StyleFamily(models.TextChoices):
+    """The style filter: subcategories of every department are grouped by these (Men's and Women's sneakers)."""
+    SANDALS = "sandals", "Sandals & Slides"
+    SNEAKERS = "sneakers", "Sneakers & Sports Shoes"
+    FORMAL = "formal", "Formal Shoes"
+    CASUAL = "casual", "Casual Shoes"
+    BOOTS = "boots", "Boots"
+    HEELS = "heels", "Heels"
+    FLATS = "flats", "Flats & Loafers"
+    SCHOOL = "school", "School Shoes"
+    OUTDOOR = "outdoor", "Outdoor & Waterproof"
+    BRIDAL = "bridal", "Bridal Shoes"
+
+
 class Category(SluggedModel):
     name = models.CharField(max_length=80)
     parent = models.ForeignKey(
@@ -56,6 +70,10 @@ class Category(SluggedModel):
     menu_label = models.CharField(max_length=30, blank=True, help_text="Short name for the menu, e.g. Women.")
     group = models.CharField("menu heading", max_length=40, blank=True, help_text=(
         "For subcategories: the heading they sit under in the large menu, e.g. Winter wear."))
+    style = models.CharField("style family", max_length=10, choices=StyleFamily, blank=True, help_text=(
+        "For subcategories: the family used by the Style filter and the homepage rows (Sandals, Sneakers...)."))
+    needs_size = models.BooleanField("footwear: a size is required", default=False, help_text=(
+        "For main categories: every option must have a size before it can be sold."))
     description = models.CharField(max_length=250, blank=True)
     image = SafeImageField(upload_to="categories", blank=True)
     menu_image = SafeImageField("second menu photo", upload_to="categories", blank=True,
@@ -112,10 +130,91 @@ class Color(models.Model):
         return self.name
 
 
+class Brand(SluggedModel):
+    name = models.CharField(max_length=60, unique=True)
+    description = models.CharField(max_length=250, blank=True)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+def clean_chart_rows(rows):
+    """[[EU, UK, foot length in cm]] as text; UK and cm may be empty. Raises ValidationError on a bad row."""
+    cleaned, seen = [], set()
+    for n, row in enumerate(rows or [], 1):
+        eu, uk, cm = ([str(x).strip() for x in row] + ["", "", ""])[:3]
+        if not (eu or uk or cm):
+            continue
+        for label, value, low, high in (("EU size", eu, 14, 55), ("UK size", uk, 0, 20), ("foot length", cm, 7, 36)):
+            if not value and label != "EU size":
+                continue
+            try:
+                number = Decimal(value)
+                if not low <= number <= high:
+                    raise InvalidOperation
+            except InvalidOperation:
+                raise ValidationError(f"Line {n}: “{value}” is not a possible {label}.")
+        if eu in seen:
+            raise ValidationError(f"Line {n}: EU {eu} is listed twice.")
+        seen.add(eu)
+        cleaned.append([eu, uk, cm])
+    return cleaned
+
+
+class SizeChart(models.Model):
+    """EU and UK sizes with the foot length in centimetres, as supplied for a brand or a model."""
+    name = models.CharField(max_length=80, help_text="e.g. Men's leather sandals, factory chart.")
+    brand = models.ForeignKey(Brand, null=True, blank=True, on_delete=models.CASCADE, related_name="size_charts",
+                              help_text="Used for every product of this brand that has no chart of its own.")
+    department = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                   help_text="Optional: only for this department of the brand, e.g. Men.")
+    rows = models.JSONField("sizes", default=list)
+    source = models.CharField("where the sizes come from", max_length=120, blank=True,
+                              help_text="For staff, e.g. Supplier size sheet, March 2027.")
+    note = models.CharField("note for customers", max_length=200, blank=True)
+    is_general = models.BooleanField(
+        "general guide", default=False,
+        help_text="Shown on the Size guide page only. It does not count as size information for a product.")
+    is_active = models.BooleanField("visible", default=True)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+        verbose_name = "size guide"
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        self.rows = clean_chart_rows(self.rows)
+        if not self.rows:
+            raise ValidationError("Add at least one size.")
+
+    @property
+    def has_uk(self):
+        return any(row[1] for row in self.rows)
+
+    @property
+    def has_cm(self):
+        return any(row[2] for row in self.rows)
+
+    @property
+    def eu_sizes(self):
+        return {row[0] for row in self.rows}
+
+
 class ProductQuerySet(models.QuerySet):
     def visible(self):
         return self.filter(Q(category__parent=None) | Q(category__parent__is_active=True),
                            status=Product.Status.ACTIVE, category__is_active=True)
+
+    def footwear(self):
+        """Products of the departments that need a size (Men, Women, Kids, Unisex)."""
+        return self.filter(Q(category__needs_size=True) | Q(category__parent__needs_size=True))
 
     def for_cards(self):
         approved = Review.objects.filter(product=OuterRef("pk"), is_approved=True).order_by().values("product")
@@ -124,7 +223,7 @@ class ProductQuerySet(models.QuerySet):
             review_count=Subquery(approved.annotate(n=Count("pk")).values("n")),
             review_average=Subquery(approved.annotate(a=Avg("rating")).values("a")),
         ).select_related(
-            "category__parent").prefetch_related(
+            "category__parent", "brand").prefetch_related(
             "images", "variants__inventory", "variants__color", "variants__size", "price_tiers")
 
     def on_sale(self):
@@ -150,9 +249,53 @@ class Product(SluggedModel):
         KG = "kg", "kilogram"
         METRE = "metre", "metre"
 
+    class Material(models.TextChoices):
+        LEATHER = "leather", "Genuine leather"
+        SUEDE = "suede", "Suede"
+        NUBUCK = "nubuck", "Nubuck"
+        PATENT = "patent", "Patent leather"
+        PU = "pu", "PU / synthetic leather"
+        MESH = "mesh", "Mesh"
+        KNIT = "knit", "Knit"
+        CANVAS = "canvas", "Canvas"
+        TEXTILE = "textile", "Textile"
+        RUBBER = "rubber", "Rubber"
+        EVA = "eva", "EVA"
+        PVC = "pvc", "PVC"
+
+    class Sole(models.TextChoices):
+        RUBBER = "rubber", "Rubber"
+        EVA = "eva", "EVA"
+        PU = "pu", "PU"
+        TPR = "tpr", "TPR"
+        TPU = "tpu", "TPU"
+        PVC = "pvc", "PVC"
+        LEATHER = "leather", "Leather"
+        WOOD = "wood", "Wood"
+        CORK = "cork", "Cork"
+
+    class Closure(models.TextChoices):
+        LACE = "lace", "Lace-up"
+        SLIP_ON = "slip_on", "Slip-on"
+        BUCKLE = "buckle", "Buckle"
+        HOOK_LOOP = "hook_loop", "Hook and loop"
+        ZIP = "zip", "Zip"
+        ELASTIC = "elastic", "Elastic"
+
     name = models.CharField(max_length=150)
     sku = models.CharField("SKU", max_length=40, unique=True)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    # Footwear facts: fill in only what the supplier has confirmed. Empty facts are not shown to customers.
+    brand = models.ForeignKey(Brand, null=True, blank=True, on_delete=models.SET_NULL, related_name="products")
+    style = models.CharField("style name", max_length=60, blank=True, help_text="e.g. Cap-toe Oxford, T-strap sandal.")
+    upper_material = models.CharField(max_length=10, choices=Material, blank=True)
+    lining = models.CharField("lining and insole", max_length=60, blank=True, help_text="e.g. Leather lining, foam insole.")
+    sole_material = models.CharField("sole", max_length=10, choices=Sole, blank=True)
+    closure = models.CharField(max_length=10, choices=Closure, blank=True)
+    made_in = models.CharField("made in (country)", max_length=2, choices=COUNTRIES, blank=True)
+    size_chart = models.ForeignKey(
+        SizeChart, null=True, blank=True, on_delete=models.SET_NULL, related_name="products", verbose_name="size guide",
+        help_text="The sizes supplied for this model. Leave empty to use the brand's size guide.")
     description = models.TextField(blank=True)
     details = models.TextField("more details", blank=True,
                                help_text="Box contents, warranty, care or anything else buyers should know.")
@@ -170,6 +313,10 @@ class Product(SluggedModel):
     is_featured = models.BooleanField("featured", default=False)
     is_new_arrival = models.BooleanField("new arrival", default=False)
     is_bestseller = models.BooleanField("bestseller", default=False)
+    slider_order = models.PositiveSmallIntegerField(
+        "position in the homepage sliders", null=True, blank=True,
+        help_text="New Arrivals and Offers show products without a number first, newest first, then the numbered "
+                  "ones, 1 before 2. Leave empty for new products.")
     # Wholesale terms (the store sells every product itself).
     moq = models.PositiveIntegerField("minimum order quantity", default=1, validators=[MinValueValidator(1)],
                                       help_text="Fewest units a buyer can order, all options together.")
@@ -299,12 +446,51 @@ class Product(SluggedModel):
                     entry[0] = v.color.hex_code
                 if v.image_id and entry[1] is None and name == "Colour":
                     entry[1] = v.image
-        return [(name, [(value, *entry) for value, entry in values.items()]) for name, values in groups.items()]
+        if "Size" in groups:  # smallest first, whatever order the options were added in
+            rank = {v.size.name: (v.size.order, v.size.name) for v in self.variants.all() if v.size_id}
+            groups["Size"] = dict(sorted(groups["Size"].items(), key=lambda item: rank[item[0]]))
+        # Colour first: the sizes offered are then the ones in stock in that colour.
+        return [(name, [(value, *entry) for value, entry in groups[name].items()])
+                for name in sorted(groups, key=lambda name: name != "Colour")]
 
     def delivery_window(self, days_min, days_max):
         """(earliest, latest) delivery dates for a carrier taking days_min..days_max after dispatch."""
         start = timezone.localdate() + timedelta(days=self.dispatch_days or 0)
         return start + timedelta(days=days_min), start + timedelta(days=days_max)
+
+    @property
+    def needs_size(self):
+        """Footwear: an option without a size cannot be sold."""
+        return self.main_category.needs_size
+
+    @property
+    def facts(self):
+        """[(name, value)] of the footwear facts that are known."""
+        rows = [("Brand", self.brand.name if self.brand_id else ""), ("Style", self.style),
+                ("Upper", self.get_upper_material_display()), ("Lining and insole", self.lining),
+                ("Sole", self.get_sole_material_display()), ("Closure", self.get_closure_display()),
+                ("Made in", NAMES.get(self.made_in, ""))]
+        return [row for row in rows if row[1]]
+
+    def chart(self):
+        """The size guide supplied for this model, or else for its brand. None when there is none yet."""
+        if self.size_chart_id and self.size_chart.is_active:
+            return self.size_chart
+        if not self.brand_id:
+            return None
+        charts = list(self.brand.size_charts.filter(is_active=True, is_general=False))
+        own = [c for c in charts if c.department_id == self.main_category.pk]
+        return next(iter(own or [c for c in charts if not c.department_id]), None)
+
+    @property
+    def sizes_in_stock(self):
+        return sorted({v.size for v in self.variants.all() if v.size and v.stock > 0}, key=lambda s: (s.order, s.name))
+
+    @property
+    def size_range(self):
+        """'40-44' of the sizes in stock, or '' when there are none."""
+        names = [s.name for s in self.sizes_in_stock]
+        return names[0] if len(names) == 1 else f"{names[0]}\u2013{names[-1]}" if names else ""
 
     @property
     def margin_percent(self):
@@ -354,6 +540,17 @@ class Product(SluggedModel):
     @property
     def colors(self):
         return sorted({v.color for v in self.variants.all() if v.color}, key=lambda c: c.name)
+
+    @property
+    def card_options(self):
+        """The choices of the size list on a product card: [{"pk", "label", "stock", "ok"}], sold-out ones included.
+
+        Colour is named only when there is more than one. A shoe without a size is never offered.
+        """
+        several = len(self.colors) > 1
+        return [{"pk": v.pk, "stock": v.stock, "ok": v.stock >= max(self.moq, 1),
+                 "label": v.size.name if v.size_id and not several and not v.attributes else (v.label or "One size")}
+                for v in self.variants.all() if v.size_id or not self.needs_size]
 
     @property
     def single_variant(self):
@@ -503,8 +700,10 @@ class Inventory(models.Model):
 class Collection(SluggedModel):
     name = models.CharField(max_length=80)
     description = models.CharField(max_length=250, blank=True)
-    image = SafeImageField(upload_to="collections")
+    image = SafeImageField(upload_to="collections", blank=True)
     products = models.ManyToManyField(Product, blank=True, related_name="collections")
+    categories = models.ManyToManyField(Category, blank=True, related_name="collections", help_text=(
+        "Every product in these categories belongs to the collection too, now and later."))
     is_featured = models.BooleanField("show on homepage", default=True)
     order = models.PositiveSmallIntegerField(default=0)
 
@@ -516,6 +715,12 @@ class Collection(SluggedModel):
 
     def get_absolute_url(self):
         return reverse("catalog:collection", args=[self.slug])
+
+    def visible_products(self):
+        """Published products ticked one by one, or in one of the collection's categories."""
+        wanted = self.categories.values("pk")
+        return Product.objects.visible().filter(
+            Q(pk__in=self.products.values("pk")) | Q(category__in=wanted) | Q(category__parent__in=wanted))
 
 
 class Review(models.Model):

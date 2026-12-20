@@ -1,5 +1,5 @@
 {% if grid.object_list %}<section class="mk-grid-section mk-wrap" aria-labelledby="mk-grid-title" id="just-for-you">
   <div class="mk-section-head"><h2 id="mk-grid-title">Recommended for you</h2></div>
-  <div class="mk-grid" data-grid>{% for product in grid %}{% include "includes/market_card.html" %}{% endfor %}</div>
+  <div class="st-grid" data-grid>{% for product in grid %}{% include "includes/product_card.html" %}{% endfor %}</div>
   {% if grid.has_next %}<div class="mk-more"><a class="mk-btn mk-btn--outline" href="{% url 'marketplace:grid' %}?page={{ grid.next_page_number }}" data-more>Load more</a></div>{% endif %}
 </section>{% endif %}

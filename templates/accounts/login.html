@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Sign In | {{ BRAND.name }}{% endblock %}
+{% block title %}Log In | {{ BRAND.name }}{% endblock %}
 {% block meta %}<meta name="robots" content="noindex"><script src="{% static 'js/signin.js' %}" defer></script>{% endblock %}
 {% block content %}
 <section class="signin" aria-labelledby="signin-title">
@@ -7,12 +7,13 @@
     <div class="signin__intro">
       <div class="signin__art" aria-hidden="true">{% include "accounts/_signin_art.svg" %}</div>
       <div class="signin__words">
-        <h1 id="signin-title">Sign In</h1>
-        <p>to shop gadgets, shoes, bags and watches from {{ BRAND.name }}, and follow your orders.</p>
+        <h1 id="signin-title">Log In</h1>
+        <p>to shop shoes and sandals from {{ BRAND.name }}, and follow your orders.</p>
       </div>
     </div>
 
     <div class="signin__card">
+      {% include "accounts/_cart_note.html" with text="Log in or sign up to continue." %}
       {% if messages %}<div class="signin__messages" role="status">{% for m in messages %}<p class="signin__message signin__message--{{ m.level_tag }}">{{ m }}</p>{% endfor %}</div>{% endif %}
       {% if form.non_field_errors %}<div class="signin__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
       <form method="post" action="{% url 'accounts:login' %}" novalidate>{% csrf_token %}
@@ -36,30 +37,13 @@
           </div>
           {% if form.password.errors %}<p class="signin__field-error" id="password-error">{{ form.password.errors.0 }}</p>{% endif %}
         </div>
-        <button class="signin__submit">Sign In</button>
+        <button class="signin__submit">Log In</button>
       </form>
 
-      <p class="signin__or"><span>Or sign in with</span></p>
-      <div class="signin__social">
-        {% if GOOGLE_READY %}
-        <form method="post" action="{% url 'accounts:google_start' %}">{% csrf_token %}<input type="hidden" name="mode" value="customer"><input type="hidden" name="next" value="{{ next }}">
-          <button class="signin__provider" aria-label="Sign in with Google">{% include "accounts/_google_mark.svg" %}</button></form>
-        {% else %}
-        <span class="signin__provider is-off" role="img" aria-label="Google sign-in is not available yet">{% include "accounts/_google_mark.svg" %}</span>
-        {% endif %}
-        {% if FACEBOOK_READY %}
-        <form method="post" action="{% url 'accounts:social_start' 'facebook' %}">{% csrf_token %}<input type="hidden" name="mode" value="customer"><input type="hidden" name="next" value="{{ next }}">
-          <button class="signin__provider" aria-label="Sign in with Facebook">{% include "accounts/_facebook_mark.svg" %}</button></form>
-        {% else %}
-        <span class="signin__provider is-off" role="img" aria-label="Facebook sign-in is not available yet">{% include "accounts/_facebook_mark.svg" %}</span>
-        {% endif %}
-      </div>
-      {% if not GOOGLE_READY and not FACEBOOK_READY %}<p class="signin__note">Google and Facebook sign-in are not available yet. Please use your email and password.</p>
-      {% elif not GOOGLE_READY %}<p class="signin__note">Google sign-in is not available yet.</p>
-      {% elif not FACEBOOK_READY %}<p class="signin__note">Facebook sign-in is not available yet.</p>
-      {% else %}<p class="signin__note">New to {{ BRAND.name }}? Google or Facebook creates your account. <a href="{% url 'accounts:data_deletion' %}">What we keep</a></p>{% endif %}
+      <p class="signin__or"><span>Or</span></p>
+      {% include "accounts/_social.html" %}
 
-      <p class="signin__new">New here? <a href="{% url 'accounts:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Register</a></p>
+      <p class="signin__new">New here? <a href="{% url 'accounts:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign Up</a></p>
     </div>
   </div>
   <p class="mk-wrap signin__staff"><a href="{% url 'dashboard:login' %}">Staff sign in</a></p>

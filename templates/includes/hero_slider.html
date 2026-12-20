@@ -1,0 +1,34 @@
+{# Animated campaign slider: a background and a cut-out product picture on separate layers. Needs css/hero-slider.css and js/hero-slider.js. Use: include with slides (Banner objects) and label. #}
+{% if slides %}<section class="hs mk-wrap" data-hero-slider data-duration="5400"{% if HERO_AUTOPLAY and slides|length > 1 %} data-autoplay{% endif %} aria-roledescription="carousel" aria-label="{{ label }}"{% if slides|length > 1 %} tabindex="0"{% endif %}>
+  <div class="hs-viewport" data-hs-viewport>
+    {% for s in slides %}
+    <article class="hs-slide hs-slide--{{ s.text_tone }} hs-slide--{% cycle 'a' 'b' 'c' %}{% if forloop.first %} is-current{% endif %}" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter }} of {{ slides|length }}: {{ s.title }}"{% if not forloop.first %} aria-hidden="true" inert{% endif %} data-hs-slide>
+      <picture class="hs-scene" aria-hidden="true">
+        {% if s.mobile_image %}<source media="(max-width: 650px)" srcset="{{ s.mobile_image.url }}">{% endif %}
+        <img class="hs-scene__photo" src="{{ s.image.url }}" alt="" draggable="false" decoding="async"{% if forloop.first %} fetchpriority="high"{% else %} fetchpriority="low"{% endif %}>
+      </picture>
+      {% if s.product_image %}<img class="hs-product" src="{{ s.product_image.url }}" srcset="{{ s.product_image|thumb:700 }} 700w, {{ s.product_image.url }} 1400w" sizes="(max-width: 650px) 88vw, 47vw" alt="" draggable="false" decoding="async"{% if not forloop.first %} fetchpriority="low"{% endif %}>{% endif %}
+      {% if s.text_tone == "none" %}<a class="hs-cover" href="{{ s.link }}" aria-label="{{ s.title }}" draggable="false"></a>
+      {% else %}<div class="hs-copy">
+        {% if s.eyebrow %}<p class="hs-eyebrow">{{ s.eyebrow }}</p>{% endif %}
+        <h2>{{ s.title }}</h2>
+        {% if s.subtitle %}<p class="hs-text">{{ s.subtitle }}</p>{% endif %}
+        <a class="hs-shop" href="{{ s.link }}" draggable="false">{{ s.button_text }}<span class="hs-arrow" aria-hidden="true"></span></a>
+      </div>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% if slides|length > 1 %}<div class="hs-dock">
+    <div class="hs-tabs" role="group" aria-label="Featured collections">
+      {% for s in slides %}<button type="button" class="hs-tab" data-hs-to="{{ forloop.counter0 }}" aria-label="{{ s.title }}"{% if forloop.first %} aria-current="true"{% endif %}>
+        <span class="hs-tab__mark" aria-hidden="true"></span><span class="hs-tab__name">{{ s.title }}</span><span class="hs-tab__short">{{ s.tab_label|default:s.title }}</span>
+        <span class="hs-track" aria-hidden="true"><span class="hs-progress"></span></span>
+      </button>{% endfor %}
+    </div>
+    <div class="hs-transport" role="group" aria-label="Slideshow controls">
+      <button class="hs-icon hs-icon--prev" type="button" data-hs-go="-1" aria-label="Previous slide"><span class="hs-arrow" aria-hidden="true"></span></button>
+      <button class="hs-icon hs-icon--next" type="button" data-hs-go="1" aria-label="Next slide"><span class="hs-arrow" aria-hidden="true"></span></button>
+    </div>
+  </div>
+  <p class="sr-only" aria-live="polite" data-hs-status></p>{% endif %}
+</section>{% endif %}

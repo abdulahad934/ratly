@@ -1,0 +1,7 @@
+{# Mobile number with the fixed +880, then the button that sends the code. #}
+<div class="auth-pop__field"><label for="auth-phone-{{ uid }}">Mobile number</label>
+  <span class="auth-pop__tel"><span class="auth-pop__prefix" id="auth-prefix-{{ uid }}"><span class="sr-only">Bangladesh </span>+880</span><input type="tel" id="auth-phone-{{ uid }}" name="phone" placeholder="1712345678" autocomplete="tel-national" inputmode="tel" maxlength="20" required aria-describedby="auth-prefix-{{ uid }} auth-phone-error-{{ uid }}"{% if not SMS_READY %} disabled{% endif %}></span></div>
+{% if consent %}<label class="auth-pop__consent"><input type="checkbox" name="consent" aria-describedby="auth-phone-error-{{ uid }}"{% if not SMS_READY %} disabled{% endif %}><span>I agree to the <a href="{% url 'core:terms' %}" target="_blank">Terms of Use</a> and <a href="{% url 'core:privacy' %}" target="_blank">Privacy Policy</a>.</span></label>{% endif %}
+<p class="auth-pop__error" id="auth-phone-error-{{ uid }}" data-auth-error role="alert"></p>
+<button class="auth-pop__main"{% if not SMS_READY %} disabled{% endif %}>Send code by SMS</button>
+{% if not SMS_READY %}<p class="auth-pop__off">SMS codes are not available right now. {% if consent %}Please sign up with email.{% else %}Please log in with email.{% endif %}</p>{% endif %}

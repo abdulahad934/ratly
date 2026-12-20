@@ -16,6 +16,8 @@
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/shop.css' %}">
   <link rel="stylesheet" href="{% static 'css/market.css' %}">
+  <link rel="stylesheet" href="{% static 'css/store.css' %}">
+  {% block assets %}{% endblock %}
   <script src="{% static 'js/shop.js' %}" defer></script>
   <script src="{% static 'js/market.js' %}" defer></script>
   <script src="{% static 'js/motion.js' %}" defer></script>
@@ -41,9 +43,9 @@
       {% if CONTACT.facebook or CONTACT.instagram or CONTACT.youtube or CONTACT.tiktok or CONTACT.whatsapp %}<p class="mk-footer__follow">Follow us</p>
       <div class="mk-footer__social">{% if CONTACT.facebook %}<a href="{{ CONTACT.facebook }}" rel="noopener">Facebook</a>{% endif %}{% if CONTACT.instagram %}<a href="{{ CONTACT.instagram }}" rel="noopener">Instagram</a>{% endif %}{% if CONTACT.youtube %}<a href="{{ CONTACT.youtube }}" rel="noopener">YouTube</a>{% endif %}{% if CONTACT.tiktok %}<a href="{{ CONTACT.tiktok }}" rel="noopener">TikTok</a>{% endif %}{% if CONTACT.whatsapp %}<a href="{{ CONTACT.whatsapp }}" rel="noopener">WhatsApp</a>{% endif %}</div>{% endif %}
     </div>
-    <div><h2>Shop</h2><ul>{% for c in MENU.tree %}{% if c.count %}<li><a href="{{ c.url }}">{{ c.name }}</a></li>{% endif %}{% endfor %}<li><a href="{% url 'catalog:new' %}">New arrivals</a></li><li><a href="{% url 'catalog:sale' %}">Deals</a></li></ul></div>
-    <div><h2>Customer care</h2><ul><li><a href="{% url 'core:contact' %}">Help center</a></li><li><a href="{% url 'orders:track' %}">Track your order</a></li><li><a href="{% url 'accounts:orders' %}">My orders</a></li><li><a href="{% url 'core:delivery' %}">Delivery information</a></li><li><a href="{% url 'core:returns' %}">Returns &amp; refunds</a></li><li><a href="{% url 'core:contact' %}">Contact us</a></li></ul></div>
-    <div><h2>About {{ BRAND.name }}</h2><ul><li><a href="{% url 'core:about' %}">About us</a></li><li><a href="{% url 'core:terms' %}">Terms &amp; conditions</a></li><li><a href="{% url 'core:privacy' %}">Privacy policy</a></li><li><a href="{% url 'accounts:dashboard' %}">My account</a></li></ul></div>
+    <div><h2>Shop</h2><ul>{% for c in MENU.tree %}{% if c.count %}<li><a href="{{ c.url }}">{{ c.label }}</a></li>{% endif %}{% endfor %}{% for c in MENU.links %}<li><a href="{{ c.url }}">{{ c.name }}</a></li>{% endfor %}{% if MENU.offers %}<li><a href="{% url 'catalog:sale' %}">Offers</a></li>{% endif %}</ul></div>
+    <div><h2>Customer Care</h2><ul><li><a href="{% url 'core:help' %}">Help Center</a></li><li><a href="{% url 'orders:track' %}">Track Order</a></li><li><a href="{% url 'accounts:orders' %}">My Orders</a></li><li><a href="{% url 'core:size_guide' %}">Size Guide</a></li><li><a href="{% url 'core:contact' %}">Contact Us</a></li><li><a href="{% url 'core:about' %}">About Us</a></li></ul></div>
+    <div><h2>Policies</h2><ul><li><a href="{% url 'core:delivery' %}">Delivery Information</a></li><li><a href="{% url 'core:returns' %}">Returns &amp; Refunds</a></li><li><a href="{% url 'core:privacy' %}">Privacy Policy</a></li><li><a href="{% url 'core:terms' %}">Terms &amp; Conditions</a></li></ul></div>
     {% if APP.ios or APP.android %}<div><h2>Get the app</h2><ul class="mk-footer__apps">{% if APP.ios %}<li><a href="{{ APP.ios }}" rel="noopener">App Store</a></li>{% endif %}{% if APP.android %}<li><a href="{{ APP.android }}" rel="noopener">Google Play</a></li>{% endif %}</ul></div>{% endif %}
   </div>
   {% if PAY_METHODS %}<div class="mk-footer__pay"><h2>Payment methods</h2><ul class="mk-footer__methods" aria-label="Payment methods">{% for m in PAY_METHODS %}<li>{{ m }}</li>{% endfor %}</ul></div>{% endif %}
@@ -53,6 +55,7 @@
 {% include "includes/menu.html" %}
 <dialog class="panel panel--right" id="bag" aria-label="Shopping bag"><button class="close" data-close aria-label="Close">{% icon "x" 22 %}</button><div data-bag-body data-url="{% url 'cart:drawer' %}" data-page="{% url 'cart:detail' %}"></div></dialog>
 <dialog class="modal" id="quick-view" aria-label="Quick view"><button class="close" data-close aria-label="Close">{% icon "x" 22 %}</button><div data-quick-body></div></dialog>
+{% if AUTH_POPUP %}{% include "includes/auth_popup.html" %}{% endif %}
 {% include "includes/messages.html" %}
 </body>
 </html>

@@ -30,7 +30,7 @@ class SignInPageTests(LedgerTestCase):
         self.assertContains(page, 'aria-pressed="false"')
         self.assertContains(page, 'aria-controls="id_password"')
         self.assertContains(page, f'href="{reverse("accounts:password_reset")}">Forgot?</a>')
-        self.assertContains(page, f'href="{reverse("accounts:register")}?next=/checkout/">Register</a>')
+        self.assertContains(page, f'href="{reverse("accounts:register")}?next=/checkout/">Sign Up</a>')
         self.assertContains(page, 'name="next" value="/checkout/"')
         self.assertContains(page, f'href="{reverse("dashboard:login")}">Staff sign in')
         self.assertContains(page, "js/signin.js")

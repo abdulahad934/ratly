@@ -34,19 +34,26 @@ class Banner(models.Model):
 
     placement = models.CharField(max_length=10, choices=Placement, default=Placement.HERO)
     eyebrow = models.CharField("small text above title", max_length=60, blank=True)
-    title = models.CharField(max_length=80)
-    subtitle = models.CharField(max_length=200, blank=True)
-    button_text = models.CharField(max_length=30, default="Shop now")
+    title = models.CharField("headline", max_length=80)
+    tab_label = models.CharField("short name for phones", max_length=16, blank=True, help_text=(
+        "Hero slides: the tab under the slider on phones, e.g. Men. Empty: the headline."))
+    subtitle = models.CharField("description", max_length=200, blank=True)
+    button_text = models.CharField("button label", max_length=30, default="Shop now")
     link = models.CharField(max_length=200, default="/new-arrivals/", validators=[validate_link])
-    image = SafeImageField("desktop picture", upload_to="banners", help_text=(
-        "Hero slides: wide picture, 2160 x 600 (18:5). Editorial panels: tall photo (1200 x 1500)."))
-    mobile_image = SafeImageField("mobile picture", upload_to="banners", blank=True, help_text=(
-        "Optional, hero slides only: shown on phones, 1200 x 600 (2:1). Empty: the desktop picture is used."))
+    image = SafeImageField("background picture", upload_to="banners", help_text=(
+        "Hero slides: wide background, 2160 x 720 (3:1), with the main subject on the right. "
+        "Editorial panels: tall photo (1200 x 1500)."))
+    mobile_image = SafeImageField("background picture for phones", upload_to="banners", blank=True, help_text=(
+        "Optional, hero slides only: 1000 x 1200. Empty: the background picture is used."))
+    product_image = SafeImageField("product picture", upload_to="banners", blank=True, help_text=(
+        "Optional, hero slides only: shoes cut out on a transparent background (PNG or WebP, about 1400 x 620). "
+        "It slides in on top of the background."))
     text_tone = models.CharField("text on the picture", max_length=5, choices=Tone, default=Tone.DARK)
     is_active = models.BooleanField("visible", default=True)
     order = models.PositiveSmallIntegerField(default=0, help_text="Lower numbers show first.")
     starts_at = models.DateTimeField("show from", null=True, blank=True, help_text="Empty: straight away.")
     ends_at = models.DateTimeField("show until", null=True, blank=True, help_text="Empty: until you switch it off.")
+    setup_key = models.SlugField(max_length=40, blank=True, editable=False)  # set by the hero_campaigns command
 
     objects = BannerQuerySet.as_manager()
 
@@ -214,7 +221,7 @@ class SiteSettings(models.Model):
                                 help_text="e.g. https://wa.me/8801XXXXXXXXX")
     # Homepage
     hero_autoplay = models.BooleanField("hero slider moves on by itself", default=True, help_text=(
-        "Every 6 seconds, with a pause button. It never moves for visitors who ask their device for less motion."))
+        "About every 5 seconds. It waits while the pointer or keyboard focus is on the slider, and never moves for visitors who ask their device for less motion."))
     app_store_url = models.CharField("App Store link", max_length=200, blank=True, validators=[validate_https],
                                      help_text="Only if the shop has its own iPhone app. Empty: no app area in the footer.")
     play_store_url = models.CharField("Google Play link", max_length=200, blank=True, validators=[validate_https],

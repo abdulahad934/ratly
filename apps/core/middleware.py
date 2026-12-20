@@ -6,8 +6,8 @@ class SecurityHeadersMiddleware:
     The shop pages also allow Facebook Pixel and Google Analytics, but only when their IDs are set."""
 
     POLICY = (
-        "default-src 'self'; script-src 'self'{scripts}; style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data: blob:{images}; font-src 'self'; connect-src 'self'{connect}; object-src 'none'; "
+        "default-src 'self'; script-src 'self'{scripts}; style-src 'self' 'unsafe-inline'{styles}; "
+        "img-src 'self' data: blob:{images}; font-src 'self'; connect-src 'self'{connect}; frame-src 'self'{frames}; object-src 'none'; "
         "base-uri 'self'; frame-ancestors 'none'"
     )
 
@@ -16,7 +16,11 @@ class SecurityHeadersMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
-        scripts = images = connect = ""
+        scripts = images = connect = styles = frames = ""
+        if getattr(request, "allow_google_script", False):  # only Log In / Sign Up pages that show Google One Tap
+            scripts, styles = " https://accounts.google.com/gsi/client", " https://accounts.google.com/gsi/style"
+            frames = connect = " https://accounts.google.com/gsi/"
+            response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         if not request.path.startswith(("/dashboard/", "/admin/", "/account/")):
             tracking = site()["TRACKING"]
             if tracking["pixel"]:
@@ -28,7 +32,8 @@ class SecurityHeadersMiddleware:
                 images += " https://*.google-analytics.com https://*.googletagmanager.com"
                 connect += " https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com"
         response.headers.setdefault("Content-Security-Policy",
-                                    self.POLICY.format(scripts=scripts, images=images, connect=connect))
+                                    self.POLICY.format(
+                                        scripts=scripts, images=images, connect=connect, styles=styles, frames=frames))
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         return response
 

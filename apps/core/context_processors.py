@@ -19,8 +19,13 @@ def store(request):
               "PREVIEW_MODE": settings.PREVIEW_MODE}
     if request.path.startswith("/dashboard/"):
         return common
+    from apps.accounts import phone, popup
     return {
         **common,
+        "SMS_READY": phone.ready(),
+        # The Log In / Sign Up popup, on every shop page except the full sign-in pages
+        "AUTH_POPUP": (None if request.user.is_authenticated or request.path.startswith("/account/")
+                       else {"notice": popup.notice(request)}),
         "nav_categories": Category.objects.filter(parent=None, is_active=True).prefetch_related(
             Prefetch("children", Category.objects.filter(is_active=True), to_attr="menu_children")),
         "season": SimpleLazyObject(lambda: Collection.objects.filter(is_featured=True).first()),

@@ -12,7 +12,7 @@ from .nav import quick_actions, sidebar
 
 
 def initials(user):
-    name = user.get_full_name().split() or [user.email or "?"]
+    name = user.get_full_name().split() or [user.label]
     return "".join(part[0] for part in name[:2]).upper()
 
 

@@ -1,1 +1,1 @@
-{% if BRAND.logo_url %}<img src="{{ BRAND.logo_url }}" alt="{{ BRAND.name }}">{% elif BRAND.logo_static %}<img src="{% static BRAND.logo_static %}" alt="{{ BRAND.name }}">{% else %}{{ BRAND.name }}{% endif %}
+{% if BRAND.logo_url %}<img src="{{ BRAND.logo_url }}" alt="{{ BRAND.name }}">{% else %}<span class="st-word">{{ BRAND.name }}</span>{% endif %}

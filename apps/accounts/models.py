@@ -14,9 +14,12 @@ Sherpur Sirajganj Sunamganj Sylhet Tangail Thakurgaon""".split()
 DISTRICT_CHOICES = [(d.replace("_", " "),) * 2 for d in DISTRICTS]
 
 
+BENGALI_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+
+
 def normalise_phone(value):
-    """Return a Bangladeshi mobile number as 01XXXXXXXXX or raise ValidationError."""
-    digits = re.sub(r"[\s\-()]", "", value or "")
+    """Return a Bangladeshi mobile number as 01XXXXXXXXX or raise ValidationError. Bengali digits are fine."""
+    digits = re.sub(r"[\s\-()]", "", value or "").translate(BENGALI_DIGITS)
     match = re.fullmatch(r"(?:\+?88)?(01[3-9]\d{8})", digits, re.ASCII)
     if not match:
         raise ValidationError("Enter a valid Bangladeshi mobile number, for example 01712345678.")
@@ -41,10 +44,21 @@ class UserManager(BaseUserManager):
         return self.create_user(email, password, **{**extra, "is_staff": True, "is_superuser": True})
 
 
+class OptionalEmailField(models.EmailField):
+    """Empty for customers who signed up with their mobile number. Stored as NULL (so the unique rule allows many),
+    but always "" in Python, so no code that handles an email ever meets None."""
+
+    def from_db_value(self, value, expression, connection):
+        return value or ""
+
+    def get_prep_value(self, value):
+        return super().get_prep_value(value) or None
+
+
 class User(AbstractUser):
-    """Customers and staff sign in with their email address."""
+    """Customers and staff sign in with their email address; customers can also use a verified mobile number."""
     username = None
-    email = models.EmailField("email address", unique=True)
+    email = OptionalEmailField("email address", unique=True, null=True, blank=True)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -54,7 +68,15 @@ class User(AbstractUser):
         constraints = [models.UniqueConstraint(Lower("email"), name="user_email_ci_unique")]
 
     def __str__(self):
-        return self.email
+        return self.label
+
+    @property
+    def label(self):
+        """Something to call this person by when there is no name: the email, or the mobile number."""
+        if self.email:
+            return self.email
+        account = PhoneAccount.objects.filter(user=self).first() if self.pk else None
+        return account.phone if account else f"Customer {self.pk}"
 
 
 class CustomerGroup(models.Model):
@@ -157,3 +179,31 @@ class SocialAccount(models.Model):
 
     def __str__(self):
         return f"{self.get_provider_display()} {self.email} -> {self.user}"
+
+
+class PhoneAccount(models.Model):
+    """A mobile number its owner proved with an SMS code: it opens the account. (CustomerProfile.phone is only a
+    contact number that anyone can type, so it never does.)"""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="phone_account")
+    phone = models.CharField("mobile number", max_length=11, unique=True)
+    terms_accepted_at = models.DateTimeField("accepted the terms", null=True, blank=True)
+    verified_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.phone} -> Customer {self.user_id}"
+
+
+class PhoneCode(models.Model):
+    """One SMS code that was asked for. Only a keyed hash of the code is kept; rows are deleted after two days."""
+    phone = models.CharField(max_length=11)
+    purpose = models.CharField(max_length=10)
+    code_hash = models.CharField(max_length=64)
+    consent = models.BooleanField(default=False)
+    tries = models.PositiveSmallIntegerField(default=0)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["phone", "created_at"])]

@@ -11,6 +11,7 @@ from apps.accounts.views import LoginView
 
 
 class AdminLoginView(LoginView):
+    for_customers = False
     template_name = "dashboard/login.html"
     redirect_authenticated_user = False
 

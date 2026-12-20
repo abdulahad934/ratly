@@ -163,7 +163,7 @@ class HomepageTests(MarketTestCase):
                      "Sold by", "Sign in for a more personal sourcing experience"):
             self.assertContains(page, text)
         self.assertContains(page, self.product.name)
-        self.assertContains(self.client.get(reverse("catalog:category", args=["women"])), "MOQ: 1 piece")
+        self.assertContains(self.client.get(reverse("catalog:category", args=["women"])), self.product.name)
 
     def test_no_badge_or_sales_figure_is_invented(self):
         page = self.client.get("/").content.decode()
@@ -176,11 +176,12 @@ class HomepageTests(MarketTestCase):
         self.assertContains(self.client.get("/"), "1 sold")
 
     def test_load_more_returns_the_next_cards_only(self):
-        for n in range(25):  # 26 products with self.product: 24 on page one, 2 on page two
+        for n in range(5):  # 6 products with self.product: 4 on page one, 2 on page two
             Product.objects.create(name=f"Lamp {n}", sku=f"L-{n}", category=self.women, price=100)
         response = self.client.get(reverse("marketplace:grid") + "?page=2", HTTP_X_REQUESTED_WITH="fetch")
         self.assertContains(response, "data-product=", count=2)
-        self.assertContains(response, "mk-card--compact", count=2)
+        self.assertContains(response, "data-card-buy", count=2)  # the same card, size list and message button
+        self.assertContains(response, "pcard__chat", count=2)
         self.assertNotContains(response, "<html")
         self.assertContains(self.client.get(reverse("marketplace:grid") + "?page=2"), "<html")
 
@@ -218,8 +219,8 @@ class SingleStoreTests(MarketTestCase):
                 self.assertNotIn(text, page)
 
     def test_every_product_is_sold_by_the_store(self):
-        card = self.client.get(reverse("catalog:category", args=["women"])).content.decode()
-        self.assertIn('class="mk-store"', card)
+        page = self.client.get(self.product.get_absolute_url()).content.decode()
+        self.assertNotIn("Verified supplier", page)
         self.assertFalse(hasattr(Product, "supplier"))
 
 
@@ -232,8 +233,7 @@ class CardSliderTests(MarketTestCase):
         self.add_photos(6)
         other = Product.objects.create(name="Desk Lamp", sku="L-1", category=self.women, price=500)
         self.add_photos(1, other)
-        page = self.client.get("/").content.decode()
-        page = page[page.index('id="catalogue"'):]
+        page = self.client.get(reverse("catalog:category", args=["women"])).content.decode()
         self.assertEqual(page.count("class=\"mk-card__photo mk-slider\""), 2)  # one slider per card, never shared
         self.assertEqual(page.count('data-count="6"'), 1)
         self.assertEqual(page.count("data-slide-to="), 6)
@@ -247,21 +247,22 @@ class CardSliderTests(MarketTestCase):
         self.assertEqual(len(self.product.gallery), 2)
 
     def test_rating_shows_only_with_approved_reviews(self):
-        self.assertNotIn("mk-card__rating", self.client.get("/").content.decode())
+        url = reverse("catalog:category", args=["women"])
+        self.assertNotIn("mk-card__rating", self.client.get(url).content.decode())
         review = self.product.reviews.create(user=self.seller, rating=4, body="Good")
-        self.assertNotIn("mk-card__rating", self.client.get("/").content.decode())
+        self.assertNotIn("mk-card__rating", self.client.get(url).content.decode())
         review.is_approved = True
         review.save()
-        self.assertContains(self.client.get("/"), "out of 5, 1 review")
-        self.assertContains(self.client.get(reverse("catalog:category", args=["women"])), "(1 review)")
+        self.assertContains(self.client.get(url), "out of 5, 1 review")
 
     def test_add_to_cart_on_the_card_orders_the_minimum(self):
         self.wholesale()
+        switch_on("shop_catalogue")
         self.assertContains(self.client.get("/"), 'name="quantity" value="10"')
         self.assertContains(self.client.get("/"), "Minimum order: 10")
-        # Chat now (full cards, not the compact homepage card) opens the product's conversation with the store.
-        self.assertNotContains(self.client.get("/"), reverse("marketplace:contact", args=[self.product.slug]))
-        self.assertContains(self.client.get(reverse("catalog:category", args=["women"])),
+        # The message button of the card is about this very product.
+        self.assertContains(self.client.get("/"), reverse("marketplace:contact", args=[self.product.slug]))
+        self.assertContains(self.client.get(self.product.get_absolute_url()),
                             reverse("marketplace:contact", args=[self.product.slug]))
 
     def test_category_and_wishlist_grids_use_the_slider_card(self):

@@ -74,13 +74,13 @@ def customer_detail(request, pk):
     customer = get_object_or_404(with_totals(User.objects.all()), pk=pk)  # staff can be shoppers too
     profile, _ = CustomerProfile.objects.get_or_create(user=customer)
     orders = customer.orders.all()[:50]
-    return page(request, "dashboard/customer_detail.html", "customers", customer.get_full_name() or customer.email, {
+    return page(request, "dashboard/customer_detail.html", "customers", customer.get_full_name() or customer.label, {
         "customer": customer, "profile": profile, "orders": orders, "addresses": customer.addresses.all(),
         "notes": CustomerNote.objects.filter(user=customer).select_related("created_by")[:50],
         "groups": CustomerGroup.objects.all(), "member_of": set(profile.customer_groups.values_list("pk", flat=True)),
         "is_vip": (customer.spent or 0) >= site()["VIP_SPEND"],
         "average": (customer.spent / customer.order_count) if customer.order_count else None},
-        [("Customers", reverse("dashboard:customers")), (customer.get_full_name() or customer.email, None)])
+        [("Customers", reverse("dashboard:customers")), (customer.get_full_name() or customer.label, None)])
 
 
 @require_POST
@@ -94,23 +94,23 @@ def customer_action(request, pk):
         text = request.POST.get("text", "").strip()[:500]
         if text:
             CustomerNote.objects.create(user=customer, text=text, created_by=user)
-            audit(request, "customer_note", f"Note on customer {customer.email}", customer)
+            audit(request, "customer_note", f"Note on customer {customer.label}", customer)
     elif action == "toggle" and user.has_perm("accounts.change_user"):
         customer.is_active = not customer.is_active
         customer.save(update_fields=["is_active"])
-        audit(request, "customer_block", f"{'Unblocked' if customer.is_active else 'Blocked'} {customer.email}", customer)
+        audit(request, "customer_block", f"{'Unblocked' if customer.is_active else 'Blocked'} {customer.label}", customer)
         messages.success(request, "Account enabled." if customer.is_active else "Account blocked: they cannot sign in.")
     elif action == "cod" and user.has_perm("accounts.change_customerprofile"):
         profile.cod_blocked = not profile.cod_blocked
         profile.save(update_fields=["cod_blocked"])
         audit(request, "customer_cod", f"Cash on delivery {'blocked' if profile.cod_blocked else 'allowed'} for "
-                                       f"{customer.email}", customer)
+                                       f"{customer.label}", customer)
         messages.success(request, "Cash on delivery is now off for this customer." if profile.cod_blocked
                          else "Cash on delivery is allowed again.")
     elif action == "groups" and user.has_perm("accounts.change_customerprofile"):
         chosen = [g for g in request.POST.getlist("groups") if g.isdecimal()]
         profile.customer_groups.set(CustomerGroup.objects.filter(pk__in=chosen))
-        audit(request, "customer_groups", f"Groups changed for {customer.email}", customer)
+        audit(request, "customer_groups", f"Groups changed for {customer.label}", customer)
         messages.success(request, "Groups saved.")
     else:
         raise PermissionDenied
@@ -127,7 +127,7 @@ def abandoned(request):
         request, active="abandoned", title="Abandoned carts", queryset=found,
         columns=[("Customer", None, ""), ("Items", None, "r"), ("Value", None, "r"), ("Last change", None, ""),
                  ("Reminder", None, "")],
-        row=lambda c: [link(c.user.email, reverse("dashboard:customer", args=[c.user_id])) if c.user_id
+        row=lambda c: [link(c.user.label, reverse("dashboard:customer", args=[c.user_id])) if c.user_id
                        else muted("Guest (no contact details)"), c.lines, money(c.value or 0), c.updated_at,
                        c.reminded_at or ({"post": reverse("dashboard:abandoned_remind", args=[c.pk]),
                                           "label": "Send reminder"} if c.user_id and can_email else "-")],

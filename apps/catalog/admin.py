@@ -1,6 +1,7 @@
 from django.contrib import admin
 
-from .models import Category, Collection, Color, Inventory, Product, ProductImage, ProductVariant, Review, Size
+from .models import (Brand, Category, Collection, Color, Inventory, Product, ProductImage, ProductVariant, Review, Size,
+                     SizeChart)
 
 
 class ImageInline(admin.TabularInline):
@@ -19,6 +20,10 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = ["status", "category", "is_featured", "is_new_arrival", "is_bestseller"]
     search_fields = ["name", "sku"]
     inlines = [ImageInline, VariantInline]
+
+    def get_exclude(self, request, obj=None):
+        # What a pair costs to import is for people with finance access only.
+        return [] if request.user.has_perm("dashboard.view_finance") else ["cost_price"]
 
 
 @admin.register(Category)
@@ -53,4 +58,4 @@ class ReviewAdmin(admin.ModelAdmin):
     list_filter = ["is_approved", "rating"]
 
 
-admin.site.register([Size, Color])
+admin.site.register([Size, Color, Brand, SizeChart])

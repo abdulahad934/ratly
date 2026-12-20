@@ -13,6 +13,32 @@
     document.addEventListener("click", (e) => { if (!all.contains(e.target)) set(false); });
     all.addEventListener("mouseleave", () => set(false));
   }
+  /* ---------- Account & Lists: click or keyboard to open; Escape, outside click or tabbing away closes ---------- */
+  const acct = $("[data-acct]");
+  if (acct) {
+    const button = $("[data-acct-button]", acct), panel = $("[data-acct-panel]", acct);
+    const items = () => $$("[data-acct-item]", panel);
+    const isOpen = () => acct.classList.contains("is-open");
+    const set = (open) => { acct.classList.toggle("is-open", open); button.setAttribute("aria-expanded", open); };
+    const focusItem = (i) => { const list = items(); if (list.length) list[(i + list.length) % list.length].focus(); };
+    button.addEventListener("click", () => set(!isOpen()));
+    button.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault(); set(true); focusItem(e.key === "ArrowDown" ? 0 : -1);
+      }
+    });
+    panel.addEventListener("keydown", (e) => {
+      const list = items(), at = list.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); focusItem(at + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); focusItem(at - 1); }
+      else if (e.key === "Home") { e.preventDefault(); focusItem(0); }
+      else if (e.key === "End") { e.preventDefault(); focusItem(-1); }
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { set(false); button.focus(); } });
+    document.addEventListener("click", (e) => { if (isOpen() && !acct.contains(e.target)) set(false); });
+    acct.addEventListener("focusout", (e) => { if (isOpen() && e.relatedTarget && !acct.contains(e.relatedTarget)) set(false); });
+  }
+
   $$("[data-cats]").forEach((cats) => {
     const panel = $("[data-cat-panel]", cats), links = $$("[data-cat-go]", cats);
     const show = (link) => {
@@ -92,7 +118,7 @@
 
   /* ---------- Load more (works as a normal link without JavaScript) ----------
      The next page is added to this section's own grid. A product already on the page is never added twice.
-     New cards need no setup: their photo sliders, Add to cart, options and wishlist work through the
+     Their photo sliders, Add to cart, options and wishlist work through the
      document-wide listeners above and in shop.js. */
   document.addEventListener("click", async (e) => {
     const more = e.target.closest("[data-more]");
@@ -112,75 +138,30 @@
       const next = $("[data-next]", holder);
       const shown = new Set($$("[data-product]", grid).map((card) => card.dataset.product));
       const cards = $$(":scope > [data-product]", holder).filter((card) => !shown.has(card.dataset.product));
+      const y = scrollY;
       grid.append(...cards);
       if (status) status.textContent = `${cards.length} more product${cards.length === 1 ? "" : "s"} loaded.`;
-      if (cards[0]) $(".mk-card__name a", cards[0])?.focus({ preventScroll: true });
+      cards.forEach((card) => $$("[data-card-buy]", card).forEach((form) => { form.noValidate = true; }));
+      if (cards[0]) $("h3 a", cards[0])?.focus({ preventScroll: true });
       if (next) { more.href = next.getAttribute("href"); more.innerHTML = label; more.removeAttribute("aria-busy"); }
-      else more.parentElement.hidden = true;
+      else {
+        const end = $("[data-more-end]", section);
+        if (end) { end.hidden = false; more.remove(); } else more.parentElement.hidden = true;
+      }
+      scrollTo({ top: y, behavior: "instant" });  // the new row appears below; the page itself does not move
     } catch { location.href = more.href; }
-  });
-
-  /* ---------- Homepage banner slider: arrows, dots, swipe (scroll snap) and optional autoplay ---------- */
-  $$("[data-carousel]").forEach((carousel) => {
-    const track = $("[data-carousel-track]", carousel);
-    const slides = $$("[data-carousel-slide]", carousel);
-    const dots = $$("[data-carousel-to]", carousel);
-    const pause = $("[data-carousel-pause]", carousel);
-    if (slides.length < 2) return;
-    const index = () => Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
-    const mark = (current) => {
-      dots.forEach((dot, i) => dot.setAttribute("aria-current", i === current ? "true" : "false"));
-      slides.forEach((slide, i) => { slide.inert = i !== current; });
-    };
-    const go = (i) => {
-      const next = (i + slides.length) % slides.length;
-      track.scrollTo({ left: next * track.clientWidth, behavior: reduced.matches ? "auto" : "smooth" });
-      mark(next);
-    };
-    mark(0);
-    let ticking = false;
-    track.addEventListener("scroll", () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => { ticking = false; mark(index()); });
-    }, { passive: true });
-    carousel.addEventListener("click", (e) => {
-      const button = e.target.closest("[data-carousel-go], [data-carousel-to]");
-      if (!button) return;
-      go(button.dataset.carouselTo !== undefined ? Number(button.dataset.carouselTo) : index() + Number(button.dataset.carouselGo));
-    });
-    carousel.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      go(index() + (e.key === "ArrowRight" ? 1 : -1));
-    });
-    // Autoplay: only when switched on in Settings and the visitor has not asked for less motion. It waits
-    // while the pointer or keyboard focus is on the slider, while the tab is hidden, and after Pause.
-    const delay = Number(carousel.dataset.autoplay);
-    if (!delay || reduced.matches) return;
-    let stopped = false, holding = false;
-    if (pause) pause.hidden = false;
-    setInterval(() => {
-      if (!stopped && !holding && document.visibilityState === "visible") go(index() + 1);
-    }, delay);
-    carousel.addEventListener("pointerenter", () => { holding = true; });
-    carousel.addEventListener("pointerleave", () => { holding = false; });
-    carousel.addEventListener("focusin", () => { holding = true; });
-    carousel.addEventListener("focusout", () => { holding = carousel.matches(":hover"); });
-    carousel.addEventListener("touchstart", () => { holding = true; }, { passive: true });
-    pause?.addEventListener("click", () => {
-      stopped = !stopped;
-      pause.setAttribute("aria-pressed", stopped);
-      pause.setAttribute("aria-label", stopped ? "Play the promotions" : "Pause the promotions");
-    });
   });
 
   /* ---------- Rows that scroll sideways (Recommended categories): the arrow buttons ---------- */
   $$("[data-scroller]").forEach((scroller) => {
-    const track = $("[data-scroll-track]", scroller), buttons = $$("[data-scroll]", scroller);
+    const track = $("[data-scroll-track]", scroller), buttons = $$("[data-scroll]", scroller), bar = $("[data-scroll-bar]", scroller);
     const update = () => {
       const end = track.scrollWidth - track.clientWidth - 2;
       buttons.forEach((b) => { b.disabled = Number(b.dataset.scroll) < 0 ? track.scrollLeft <= 2 : track.scrollLeft >= end; });
+      if (bar) {
+        bar.hidden = end <= 0;
+        bar.firstElementChild.style.transform = `translateX(${(track.scrollLeft / track.scrollWidth) * 100}%) scaleX(${track.clientWidth / track.scrollWidth})`;
+      }
     };
     buttons.forEach((b) => b.addEventListener("click", () => {
       track.scrollBy({ left: Number(b.dataset.scroll) * track.clientWidth * 0.8, behavior: reduced.matches ? "auto" : "smooth" });

@@ -5,15 +5,18 @@ from django.contrib import messages
 from django.contrib.auth import login, update_session_auth_hash, views as auth_views
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
 from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from apps.core.ratelimit import ratelimit
 from apps.core.site import site
 
+from . import google
 from .forms import AddressForm, LoginForm, ProfileForm, RegisterForm
 from .models import User
 
@@ -22,9 +25,33 @@ from .models import User
 class LoginView(auth_views.LoginView):
     template_name = "accounts/login.html"
     authentication_form = LoginForm
+    for_customers = True  # the staff sign-in page (a subclass) turns this off
+
+    def get(self, request, *args, **kwargs):
+        # A signed-in customer has nothing to do here: straight on to the cart, or wherever they were going.
+        if self.for_customers and request.user.is_authenticated and not request.user.is_staff:
+            return redirect(self.get_success_url())
+        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        return {**super().get_context_data(**kwargs), "messages_inline": True}  # shown inside the sign-in card
+        return {**super().get_context_data(**kwargs), "messages_inline": True,  # shown inside the sign-in card
+                "one_tap": google.one_tap(self.request) if self.for_customers else None}
+
+    def form_invalid(self, form):
+        if not self.from_popup():
+            return super().form_invalid(form)
+        errors = form.errors.as_data()
+        codes = {e.code for found in errors.values() for e in found}
+        if "throttled" in codes:
+            text = "Too many attempts. Please try again in 15 minutes."
+        elif "__all__" in errors:
+            text = "The email or password is not correct."
+        else:
+            text = "Enter both your email and password."
+        return JsonResponse({"ok": False, "message": text}, status=400)
+
+    def from_popup(self):
+        return self.for_customers and self.request.headers.get("X-Requested-With") == "fetch"
 
     def get_initial(self):
         # Pre-fill the email when Google sign-in sent the person here to use their password once.
@@ -45,8 +72,21 @@ class LoginView(auth_views.LoginView):
             self.request.session["pending_2fa"] = {"user": user.pk, "backend": user.backend,
                                                    "next": self.get_success_url(), "until": int(time.time()) + 300,
                                                    "tries": 0}
-            return redirect("accounts:login_verify")
-        return super().form_valid(form)
+            response = redirect("accounts:login_verify")
+        else:
+            response = super().form_valid(form)
+        return JsonResponse({"ok": True, "redirect": response["Location"]}) if self.from_popup() else response
+
+
+class LogoutView(auth_views.LogoutView):
+    """Signs out, and keeps Google's account chooser closed in this browser until the browser itself is closed."""
+
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        if google.RETURNING in request.COOKIES:
+            response.set_cookie(google.PAUSED, "1", httponly=True, samesite="Lax",
+                                secure=settings.SESSION_COOKIE_SECURE)
+        return response
 
 
 @ratelimit("login-code", 10, 600)
@@ -91,19 +131,21 @@ class PasswordResetView(auth_views.PasswordResetView):
         return super().form_valid(form)
 
 
+@never_cache
 @ratelimit("register", 10, 3600)
 def register(request):
+    target = request.POST.get("next") or request.GET.get("next", "")
+    if not url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure()):
+        target = ""
     if request.user.is_authenticated:
-        return redirect("accounts:dashboard")
+        return redirect(target or "accounts:dashboard")
     form = RegisterForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         login(request, form.save())
         messages.success(request, "Welcome. Your account is ready.")
-        target = request.POST.get("next", "")
-        safe = url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure())
-        return redirect(target if safe else "accounts:dashboard")
+        return redirect(target or "accounts:dashboard")
     return render(request, "accounts/register.html", {
-        "form": form, "next": request.POST.get("next") or request.GET.get("next", "")})
+        "form": form, "next": target, "one_tap": google.one_tap(request), "messages_inline": True})
 
 
 @login_required
@@ -126,7 +168,7 @@ def profile(request):
         form.save()
         messages.success(request, "Your details were saved.")
         return redirect("accounts:profile")
-    from . import google, social
+    from . import social
     linked = {a.provider: a for a in request.user.social_accounts.all()}
     providers = [{"code": code, "label": p["label"], "account": linked.get(code), "ready": social.configured(code),
                   "can_disconnect": social.other_sign_in_methods(request.user, code) > 0}
@@ -145,6 +187,9 @@ def data_deletion(request):
 @login_required
 def password(request):
     """Change the password, or set a first one for accounts created with Google (they have none yet)."""
+    if not request.user.email:  # signed up with a mobile number: there is no email to use a password with
+        messages.info(request, "You log in with a code sent to your mobile number, so there is no password to change.")
+        return redirect("accounts:dashboard")
     has_password = request.user.has_usable_password()
     form_class = PasswordChangeForm if has_password else SetPasswordForm
     form = form_class(request.user, request.POST or None)

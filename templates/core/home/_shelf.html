@@ -1,0 +1,6 @@
+{# A sideways product slider with its own arrows, swipe and position bar. #}
+{% if row %}<section class="shelf st-section mk-wrap" aria-labelledby="{{ row.key }}-title" id="{{ row.key }}" data-scroller>
+  <div class="st-head"><h2 id="{{ row.key }}-title">{{ row.title }}</h2><a class="st-head__all" href="{{ row.url }}" aria-label="View All: {{ row.title }}">View All</a><div class="st-arrows"><button type="button" data-scroll="-1" aria-label="Previous products: {{ row.title }}">{% icon "chevron-left" 18 %}</button><button type="button" data-scroll="1" aria-label="Next products: {{ row.title }}">{% icon "chevron-right" 18 %}</button></div></div>
+  <div class="shelf__track" data-scroll-track tabindex="0" role="group" aria-label="{{ row.title }}">{% for product in row.products %}{% include "includes/product_card.html" %}{% endfor %}</div>
+  <div class="shelf__bar" aria-hidden="true" data-scroll-bar><span></span></div>
+</section>{% endif %}

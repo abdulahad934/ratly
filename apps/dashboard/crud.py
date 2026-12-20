@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 
 from apps.accounts.models import CustomerGroup
-from apps.catalog.models import Category, Collection, Color, Review, Size
+from apps.catalog.models import Brand, Category, Collection, Color, Review, Size, SizeChart
 from apps.core.models import Banner, ContactMessage, GalleryImage, NewsletterSubscriber, Page
 from apps.finance.models import Expense
 from apps.orders.models import Coupon
@@ -19,6 +19,7 @@ from .access import check_staff
 from .audit import audit, diff, snapshot
 from .common import badge, image, link, money, muted, page, records
 from .filters import date_range, get
+from .forms import SizeChartForm
 
 
 def date_time():
@@ -29,14 +30,25 @@ def date_time():
 SECTIONS = {
     "categories": {"model": Category, "columns": [("Photo", "image"), ("Name", "__str__"), ("Menu heading", "group"),
                                                  ("Trending", "is_trending"), ("Visible", "is_active")],
-                   "fields": ["name", "parent", "menu_label", "group", "description", "image", "menu_image",
-                              "is_trending", "is_active", "order", "slug"],
+                   "fields": ["name", "parent", "menu_label", "group", "style", "description", "image", "menu_image",
+                              "is_trending", "is_active", "needs_size", "order", "slug"],
                    "order_by": [Coalesce("parent__order", "order"), F("parent").asc(nulls_first=True), "order", "name"],
                    "search": ["name", "parent__name"], "related": ["parent"],
-                   "intro": "Homepage circles (Recommended categories): every main category with a Photo is shown, "
-                            "in Order. To show only some, tick Trending on those main categories (at most 16). "
-                            "A main category without its own Photo uses a photo of one of its products, and is "
-                            "left out while it has neither."},
+                   "intro": "The shop shows a category once it has a published product, so the full list can be prepared "
+                            "here. Shop by Category on the homepage shows subcategories with a photo, in Order; to "
+                            "choose them yourself, tick Trending (at most 24). A category without its own Photo uses "
+                            "a photo of one of its products. Style family feeds the Style filter and the homepage "
+                            "rows such as Sandals."},
+    "brands": {"model": Brand, "columns": [("Name", "name"), ("Order", "order")],
+               "fields": ["name", "description", "order", "slug"], "search": ["name"], "permission": "size"},
+    "size-guides": {"model": SizeChart, "form": SizeChartForm, "permission": "size",
+                    "columns": [("Name", "name"), ("Brand", "brand"), ("Department", "department"),
+                                ("UK sizes", "has_uk"), ("Foot length", "has_cm"), ("General", "is_general"),
+                                ("Visible", "is_active")],
+                    "related": ["brand", "department"], "search": ["name", "brand__name"],
+                    "intro": "EU and UK sizes with the foot length in centimetres. Use the conversions supplied for the "
+                             "brand or model. A product uses the guide chosen on its own page, or else its brand's. "
+                             "Products without one are listed under Products > Needs review."},
     "sizes": {"model": Size, "columns": [("Name", "name"), ("Order", "order")], "fields": ["name", "order"],
               "search": ["name"]},
     "colours": {"model": Color, "columns": [("Colour", "hex_code"), ("Name", "name")], "fields": ["name", "hex_code"],
@@ -50,17 +62,22 @@ SECTIONS = {
     "banners": {"model": Banner, "columns": [("Photo", "image"), ("Title", "title"), ("Place", "get_placement_display"),
                                              ("Visible", "is_active"), ("Order", "order"), ("From", "starts_at"),
                                              ("Until", "ends_at")],
-                "fields": ["placement", "image", "mobile_image", "eyebrow", "title", "subtitle", "button_text", "link",
-                           "text_tone", "order", "starts_at", "ends_at", "is_active"],
+                "fields": ["placement", "title", "subtitle", "button_text", "link", "image", "product_image", "mobile_image",
+                           "text_tone", "tab_label", "eyebrow", "order", "starts_at", "ends_at", "is_active"],
                 "widgets": {"starts_at": date_time(), "ends_at": date_time()},
                 "search": ["title"], "intro": "Hero slides are the big promotional slider at the top of the homepage: "
-                                             "a desktop picture, an optional mobile picture, a headline, a button and "
-                                             "where it leads. Order sets the order; Show from and Show until schedule "
+                                             "a background, a cut-out product picture that slides in, a headline, a "
+                                             "description, and a button that leads to a category or collection, such as "
+                                             "/shop/men/ or /shop/footwear/?style=sandals. "
+                                             "Order sets the order; Show from and Show until schedule "
                                              "a campaign. The slider moves on by itself unless you switch that off in "
                                              "Settings > Homepage."},
     "collections": {"model": Collection, "columns": [("Photo", "image"), ("Name", "name"), ("On homepage", "is_featured")],
-                    "fields": ["name", "description", "image", "products", "is_featured", "order"],
-                    "widgets": {"products": forms.CheckboxSelectMultiple}, "search": ["name"]},
+                    "fields": ["name", "description", "image", "categories", "products", "is_featured", "order", "slug"],
+                    "widgets": {"products": forms.CheckboxSelectMultiple, "categories": forms.CheckboxSelectMultiple},
+                    "search": ["name"],
+                    "intro": "A collection holds every product of the categories you tick, plus the products you tick one "
+                             "by one. It appears in the shop menu as soon as it has a published product."},
     "gallery": {"model": GalleryImage, "columns": [("Photo", "image"), ("Description", "alt_text"), ("Visible", "is_active")],
                 "fields": "__all__"},
     "reviews": {"model": Review, "columns": [("Product", "product"), ("Customer", "user"), ("Rating", "rating"),
@@ -105,12 +122,18 @@ SECTIONS = {
 NAV_KEYS = {"customer-groups": "groups"}
 
 
+def permission(section, action):
+    """Brands and size guides belong to whoever manages the sizes, so roles made earlier need no change."""
+    meta = section["model"]._meta
+    return f"{meta.app_label}.{action}_{section.get('permission', meta.model_name)}"
+
+
 def get_section(request, name, action):
     section = SECTIONS.get(name)
     if section is None or (action == "add" and section.get("no_add")):
         raise Http404
     meta = section["model"]._meta
-    denied = check_staff(request, f"{meta.app_label}.{action}_{meta.model_name}")
+    denied = check_staff(request, permission(section, action))
     info = {"section": name, "title": meta.verbose_name_plural.capitalize(), "singular": meta.verbose_name,
             "no_add": section.get("no_add")}
     return section, info, denied
@@ -144,8 +167,7 @@ def index(request, section):
         found = found.filter(query)
     if conf.get("dates"):
         found = date_range(found, request.GET, conf["dates"])
-    meta = model._meta
-    can_add = not conf.get("no_add") and request.user.has_perm(f"{meta.app_label}.add_{meta.model_name}")
+    can_add = not conf.get("no_add") and request.user.has_perm(permission(conf, "add"))
     filters = [{"type": "search", "name": "q", "label": "Search", "placeholder": "Search", "value": term}] \
         if conf.get("search") else []
     if conf.get("dates"):
@@ -172,7 +194,7 @@ def edit(request, section, pk=None):
     if denied:
         return denied
     obj = get_object_or_404(conf["model"], pk=pk) if pk else None
-    form_class = modelform_factory(conf["model"], fields=conf["fields"], widgets=conf.get("widgets"))
+    form_class = conf.get("form") or modelform_factory(conf["model"], fields=conf["fields"], widgets=conf.get("widgets"))
     before = snapshot(obj) if obj else {}
     form = form_class(request.POST or None, request.FILES or None, instance=obj)
     for field in form.fields.values():  # choices that print their parent (categories) in one query
@@ -189,8 +211,7 @@ def edit(request, section, pk=None):
               f"{'Edited' if pk else 'Added'} {info['singular']} {saved}", saved, diff(before, snapshot(saved)))
         messages.success(request, "Saved.")
         return redirect("dashboard:crud", section)
-    meta = conf["model"]._meta
-    can_delete = obj is not None and request.user.has_perm(f"{meta.app_label}.delete_{meta.model_name}")
+    can_delete = obj is not None and request.user.has_perm(permission(conf, "delete"))
     title = str(obj) if obj else f"Add {info['singular']}"
     return page(request, "dashboard/crud_form.html", NAV_KEYS.get(section, section), title, {
         **info, "form": form, "object": obj, "can_delete": can_delete,

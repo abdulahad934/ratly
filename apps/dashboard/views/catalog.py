@@ -12,7 +12,8 @@ from django.urls import reverse
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
-from apps.catalog.models import Category, Inventory, PriceTier, Product, ProductImage, ProductVariant
+from apps.catalog.models import (COUNTRIES, Brand, Category, Color, Inventory, PriceTier, Product, ProductImage,
+                                 ProductVariant, Size)
 from apps.stock import services as stock
 
 from ..access import staff
@@ -25,9 +26,10 @@ from ..forms import Certificates, ProductForm, Shipping, Specs, Tiers, Variants
 
 SORTS = {"name": "name", "price": "price", "created": "created_at", "stock": "units", "sku": "sku"}
 AUDITED = ["name", "sku", "barcode", "category", "price", "discount_price", "cost_price", "status",
-           "is_featured", "is_new_arrival", "is_bestseller", "seo_title", "seo_description", "moq",
+           "is_featured", "is_new_arrival", "is_bestseller", "slider_order", "seo_title", "seo_description", "moq",
            "unit", "dropshipping", "buyer_protection", "sample_price", "sample_max_quantity", "ships_from",
-           "ships_from_city", "dispatch_days", "video"]
+           "ships_from_city", "dispatch_days", "video", "brand", "style", "upper_material", "lining", "sole_material",
+           "closure", "made_in", "size_chart"]
 # Tables edited on the product form. Each is saved only when the form sent it (older forms and scripts keep them).
 TABLES = [("specs", Specs, "specifications"), ("certs", Certificates, "certifications"),
           ("shipping", Shipping, "shipping options")]
@@ -57,6 +59,23 @@ def products(request):
         "categories": category_choices(), "params": request.GET,
         "show_costs": request.user.has_perm("dashboard.view_finance"),
         "can_export": request.user.has_perm("dashboard.export_data")}, [("Products", None)])
+
+
+@staff("catalog.view_product")
+def needs_review(request):
+    """Shoes with missing photos, sizes, size guide, stock or facts, and demo entries still waiting for real data."""
+    from apps.catalog.review import KINDS, issues, to_review
+    costs = request.user.has_perm("dashboard.view_finance")
+    kind = get(request.GET, "kind")
+    rows = []
+    for product in to_review():
+        found = [text for key, text in issues(product, costs) if not kind or key == kind]
+        if found:
+            rows.append((product, found))
+    return page(request, "dashboard/needs_review.html", "needs_review", "Needs review", {
+        "page": paginate(rows, request.GET), "kind": kind, "total": len(rows),
+        "kinds": [k for k in KINDS if costs or k[0] != "cost"]},
+        [("Products", reverse("dashboard:products")), ("Needs review", None)])
 
 
 def whole_number(value):
@@ -317,7 +336,8 @@ def products_bulk(request):
 # --- CSV import ---
 
 COLUMNS = ["sku", "name", "category", "price", "discount_price", "cost_price", "status", "barcode", "featured",
-           "new_arrival", "bestseller", "seo_title", "seo_description", "description", "moq", "stock", "images"]
+           "new_arrival", "bestseller", "seo_title", "seo_description", "description", "moq", "stock", "images",
+           "brand", "style", "upper_material", "lining", "sole", "closure", "made_in", "options"]
 MAX_IMPORT = 5000
 MAX_PHOTOS = 8  # per product
 MAX_ZIP_MB = 200  # the photos ZIP, unpacked
@@ -386,6 +406,37 @@ def decimal_or_none(value, field, errors, required=False):
         return None
 
 
+def choice(text, choices):
+    """The stored value of a choice typed as its name or its code; None when there is no such choice."""
+    text = text.strip().lower()
+    return next((value for value, label in choices if text in (str(value).lower(), str(label).lower())), None)
+
+
+def read_options(text, sizes, colors, problems):
+    """"Brown/42=5|Brown/43=0|41=3" -> [(size, colour or None, stock)]: one stock figure per size and colour."""
+    rows, seen = [], set()
+    for part in (x.strip() for x in text.split("|")):
+        if not part:
+            continue
+        option, sep, amount = part.rpartition("=")
+        color_name, slash, size_name = option.rpartition("/")
+        size = sizes.get(size_name.strip().lower())
+        color = colors.get(color_name.strip().lower()) if slash else None
+        amount = amount.strip()
+        if not sep or not (amount.isascii() and amount.isdecimal() and int(amount) <= 100000):
+            problems.append(f"option '{part[:40]}' must look like Brown/42=5 (colour/size=stock)")
+        elif size is None:
+            problems.append(f"size '{size_name.strip()[:20]}' is not in the Sizes list")
+        elif slash and color is None:
+            problems.append(f"colour '{color_name.strip()[:30]}' is not in the Colours list")
+        elif (size, color) in seen:
+            problems.append(f"option '{option[:40]}' is listed twice")
+        else:
+            seen.add((size, color))
+            rows.append((size, color, int(amount)))
+    return rows
+
+
 def yes(value):
     return (value or "").strip().lower() in ("yes", "y", "1", "true", "x")
 
@@ -435,7 +486,10 @@ def import_products(text, user, dry_run=False, photos=None):
         categories.setdefault(str(c).lower(), c)
         categories.setdefault(c.slug, c)
         categories.setdefault(c.name.lower(), c)
-    existing = {p.sku.upper(): p for p in Product.objects.all()}
+    brands = {b.name.lower(): b for b in Brand.objects.all()}
+    sizes = {s.name.lower(): s for s in Size.objects.all()}
+    colors = {c.name.lower(): c for c in Color.objects.all()}
+    existing = {p.sku.upper(): p for p in Product.objects.select_related("category__parent")}
     can_cost = user is not None and user.has_perm("dashboard.view_finance")  # others' cost column is ignored
     plan, errors, notes, seen = [], [], [], set()
     for n, raw in enumerate(reader, 2):
@@ -482,6 +536,32 @@ def import_products(text, user, dry_run=False, photos=None):
                 values["moq"] = int(row["moq"])
             else:
                 problems.append("moq must be a whole number from 1 to 100000")
+        for col, field, choices in (("upper_material", "upper_material", Product.Material.choices),
+                                    ("sole", "sole_material", Product.Sole.choices),
+                                    ("closure", "closure", Product.Closure.choices), ("made_in", "made_in", COUNTRIES)):
+            if row.get(col):
+                values[field] = choice(row[col], choices)
+                if values[field] is None:
+                    problems.append(f"{col} '{row[col][:30]}' is not one of the choices on the product page")
+        for field in ("style", "lining"):
+            if row.get(field):
+                values[field] = row[field][:60]
+        if row.get("brand"):
+            values["brand"] = brands.get(row["brand"].lower())
+            if values["brand"] is None:
+                problems.append(f"brand '{row['brand'][:40]}' is not in the Brands list")
+        options = read_options(row.get("options", ""), sizes, colors, problems)
+        if options and product is not None:
+            notes.append((n, f"{sku}: options are only set for new products; use Manage options on its page"))
+            options = []
+        category = values.get("category") or (product.category if product else None)
+        footwear = bool(category and (category.parent or category).needs_size)
+        if footwear and product is None:
+            values["unit"] = Product.Unit.PAIR
+            if not options and values.get("status", "") == Product.Status.ACTIVE:
+                problems.append("footwear needs its sizes and stock in options (Brown/42=5|Brown/43=2) to go on sale")
+            elif not options:
+                notes.append((n, f"{sku}: saved without sizes; add them before it goes on sale"))
         opening = None
         if row.get("stock"):
             if not (row["stock"].isdigit() and int(row["stock"]) <= 1000000):
@@ -512,7 +592,7 @@ def import_products(text, user, dry_run=False, photos=None):
         if problems:
             errors.append((n, "; ".join(problems)))
         else:
-            plan.append((sku, product, values, opening, new_photos))
+            plan.append((sku, product, values, opening, new_photos, options, footwear))
     result = {"errors": errors, "notes": notes, "rows": len(plan) + len(errors),
               "created": sum(1 for _, p, *_ in plan if p is None),
               "updated": sum(1 for _, p, *_ in plan if p is not None),
@@ -521,14 +601,18 @@ def import_products(text, user, dry_run=False, photos=None):
         return result
     try:
         with transaction.atomic():
-            for sku, product, values, opening, new_photos in plan:
+            for sku, product, values, opening, new_photos, options, footwear in plan:
                 if product is None:
                     product = Product(sku=sku)
                 for field, value in values.items():
                     setattr(product, field, value)
                 product.full_clean(exclude=["slug"])
                 product.save()
-                if not product.variants.exists():
+                for size, color, amount in options:
+                    variant = ProductVariant.objects.create(product=product, size=size, color=color)
+                    if amount:
+                        stock.adjust(variant, amount, stock.R.OPENING, user=user, note="Product import")
+                if not footwear and not product.variants.exists():
                     variant = ProductVariant.objects.create(product=product)  # one option, so it can be sold
                     if opening:
                         stock.adjust(variant, opening, stock.R.OPENING, user=user, note="Product import")
@@ -549,8 +633,9 @@ def import_products(text, user, dry_run=False, photos=None):
 @staff("catalog.view_product")
 def import_template(request):
     from django.http import HttpResponse
-    example = ("PB-20K-BK,20000 mAh power bank,Power Banks & Chargers,2450,,,draft,,no,yes,no,,,"
-               "\"Replace this row with your own product, price and stock.\",1,0,pb-front.jpg|pb-side.jpg|pb-ports.jpg")
+    example = ("SHOE-001,Example sandal,Men / Open-Toe Sandals,2450,,,draft,,no,yes,no,,,"
+               "\"Replace this row with your own product, price and stock.\",1,,front.jpg|side.jpg|sole.jpg,"
+               ",Two-strap sandal,Genuine leather,,Rubber,Buckle,China,Brown/41=0|Brown/42=0|Black/42=0")
     response = HttpResponse("﻿" + ",".join(COLUMNS) + "\n" + example + "\n", content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="products-template.csv"'
     return response

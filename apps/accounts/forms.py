@@ -15,7 +15,7 @@ class LoginForm(AuthenticationForm):
         self.cleaned_data["username"] = email
         ip = client_ip(self.request)
         if hit(f"login:{ip}:{email}", 8, 900) or hit(f"login-ip:{ip}", 60, 900):
-            raise ValidationError("Too many sign-in attempts. Please wait 15 minutes and try again.")
+            raise ValidationError("Too many sign-in attempts. Please wait 15 minutes and try again.", code="throttled")
         return super().clean()
 
 

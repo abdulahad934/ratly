@@ -15,7 +15,9 @@ from apps.catalog.models import Category, Product, ProductVariant
 from apps.core import home_sections
 from apps.core.site import clear as clear_site_cache, load_settings
 from apps.marketplace import menu
+from apps.marketplace.selectors import grid_page
 
+from .layout import switch_on
 from .test_catalogue_reshape import ReshapeTestCase, run
 
 
@@ -53,6 +55,10 @@ class GadgetCase(ReshapeTestCase):
 
 
 class HomepageTests(GadgetCase):
+    def setUp(self):
+        super().setUp()
+        switch_on("shop_shortcuts")
+
     def page(self):
         return self.client.get("/").content.decode()
 
@@ -60,30 +66,33 @@ class HomepageTests(GadgetCase):
         start = page.index(f'id="{section_id}"')
         return page[start:page.index("</section>", start)]
 
-    def test_store_homepage_is_the_default_and_keeps_shoes_bags_and_watches(self):
+    def test_store_catalogue_keeps_shoes_bags_and_watches(self):
         self.gadget("Pocket Fan", "travel-gadgets")
         page = self.page()
-        catalogue = self.section(page, "catalogue")
-        for name in ("Pocket Fan", "Mesh Runner", "Satchel"):  # gadgets, shoes and bags all belong to the store
-            self.assertIn(name, catalogue)
-        for old in ('id="row-market_power"', "Find gadgets, electronics", "mk-card__chat"):
+        self.assertIn("Pocket Fan", self.section(page, "catalogue"))
+        names = {p.name for n in range(1, 30) for p in grid_page(n)}
+        for name in ("Pocket Fan", "Mesh Runner"):  # gadgets and shoes all belong to the store
+            self.assertTrue(any(name in found for found in names), name)
+        for old in ('id="row-market_power"', "Find gadgets, electronics"):
             self.assertNotIn(old, page)
 
-    def test_deals_show_only_with_a_genuine_sale_price_and_never_twice(self):
-        self.assertNotIn('id="deals"', self.page())  # no discount yet: no Deals heading
-        self.assertIn("Shop our products", self.page())
+    def test_deals_show_only_with_a_genuine_sale_price_and_come_last_in_more_products(self):
+        self.assertNotIn('id="shop_deals"', self.page())  # no discount yet: no Offers heading
         deal = self.gadget("Neck Fan", "travel-gadgets", discount_price=1200)
         page = self.page()
-        self.assertIn("Neck Fan", self.section(page, "deals"))
-        self.assertIn("<del>", self.section(page, "deals"))  # the normal price, crossed out
+        self.assertIn("Neck Fan", self.section(page, "shop_deals"))
+        self.assertIn("<del>", self.section(page, "shop_deals"))  # the normal price, crossed out
         self.assertNotIn("Neck Fan", self.section(page, "catalogue"))
-        self.assertIn("More to explore", page)
+        self.assertIn("More Products", page)
         self.assertEqual(page.count(f'data-product="{deal.pk}"'), 1)
+        last = grid_page(grid_page(1).paginator.num_pages)
+        self.assertEqual(list(last)[-1], deal)  # the sliders' products follow after all the others
 
     def test_load_more_pages_never_repeat_a_product(self):
-        for n in range(30):
-            self.gadget(f"Cable {n}", "mobile-phones-accessories", **({"discount_price": 900} if n < 3 else {}))
-        first = self.page()
+        for n in range(30):  # five offers: one more than fits beside the photo panel
+            self.gadget(f"Cable {n}", "mobile-phones-accessories", **({"discount_price": 900} if n < 5 else {}))
+        first = self.section(self.page(), "catalogue")
+        self.assertIn("Load More Products", first)
         ids = [chunk.split('"')[0] for chunk in first.split('data-product="')[1:]]
         url = reverse("marketplace:grid") + "?page=2"
         while url:
@@ -116,20 +125,21 @@ class HomepageTests(GadgetCase):
         product = self.gadget("Smart Bulb", "led-lighting", is_new_arrival=True)
         variant = product.variants.get()
         from apps.stock import services as stock
-        self.assertIn("Out of stock", self.page())
+        self.assertIn("Sold Out", self.page())
         stock.adjust(variant, 3, stock.R.OPENING)
-        self.assertIn("Only 3 left", self.page())
+        self.assertNotIn("Sold Out", self.page().split(f'data-product="{product.pk}"')[1].split("</article>")[0])
+        self.assertIn("Only 3 left", self.client.get(product.category.get_absolute_url()).content.decode())
         stock.adjust(variant, 20, stock.R.OPENING)
         self.assertIn("In stock", self.client.get(product.category.get_absolute_url()).content.decode())
 
-    def test_option_products_open_the_option_picker_instead_of_adding_blindly(self):
+    def test_option_products_ask_for_the_option_instead_of_adding_blindly(self):
         product = self.gadget("Phone Case", "mobile-phones-accessories")
         from apps.catalog.models import Size
         product.variants.update(size=Size.objects.create(name="Small"))
         ProductVariant.objects.create(product=product, size=Size.objects.create(name="Large"))
         card = self.page().split(f'data-product="{product.pk}"')[1].split("</article>")[0]
-        self.assertIn("data-quick=", card)
-        self.assertNotIn('data-cart="add"', card)
+        self.assertIn('<option value="">Choose Option</option>', card)
+        self.assertNotIn('type="hidden" name="variant"', card)
 
     def test_staff_see_what_the_homepage_is_waiting_for(self):
         from apps.core.models import Banner
@@ -146,7 +156,7 @@ class HomepageTests(GadgetCase):
         clear_site_cache()
         self.assertEqual(home_sections.clean(site.home_sections), home_sections.default())
         enabled = home_sections.enabled(site.home_sections)
-        self.assertEqual(enabled[:5], ["shop_hero", "shop_shortcuts", "shop_categories", "shop_deals", "shop_catalogue"])
+        self.assertEqual(enabled[:3], ["shop_hero", "shop_categories", "shop_sizes"])
         self.assertNotIn("market_power", enabled)
 
 
@@ -170,35 +180,36 @@ class BannerSliderTests(GadgetCase):
         self.banner("Over", ends_at=timezone.now() - timedelta(minutes=1))
         self.banner("Hidden", is_active=False)
         page = self.client.get("/").content.decode()
-        hero = page[page.index("sh-hero"):page.index("</section>", page.index("sh-hero"))]
+        hero = page[page.index("data-hero-slider"):page.index("</section>", page.index("data-hero-slider"))]
         self.assertLess(hero.index("First"), hero.index("Second"))
         for gone in ("Later", "Over", "Hidden"):
             self.assertNotIn(gone, hero)
-        self.assertIn('media="(max-width: 640px)"', hero)  # the mobile picture
-        self.assertIn('data-autoplay="6000"', hero)
-        self.assertEqual(hero.count("data-carousel-to="), 2)
-        self.assertEqual(hero.count('fetchpriority="high"'), 1)  # only the first picture loads eagerly
-        self.assertIn('<h1 class="sh-hero__title">First</h1>', hero)
+        self.assertIn('media="(max-width: 650px)"', hero)  # the mobile picture
+        self.assertIn('data-duration="5400" data-autoplay', hero)
+        self.assertEqual(hero.count("data-hs-to="), 2)
+        self.assertEqual(hero.count('fetchpriority="high"'), 1)  # the first background
+        self.assertIn("<h2>First</h2>", hero)
+        self.assertEqual(hero.count("inert"), 1)  # only the slide on show can be reached
         self.assertEqual(page.count("<h1"), 1)
 
     def test_autoplay_can_be_switched_off_and_a_single_banner_has_no_controls(self):
         self.banner("Only one")
         page = self.client.get("/").content.decode()
-        self.assertNotIn("data-carousel-go", page)
+        self.assertNotIn("data-hs-go", page)
         self.banner("Two")
         site = load_settings()
         site.hero_autoplay = False
         site.save()
         clear_site_cache()
         page = self.client.get("/").content.decode()
-        self.assertIn("data-carousel-go", page)
+        self.assertIn("data-hs-go", page)
         self.assertNotIn("data-autoplay", page)
 
     def test_banner_with_its_own_words_uses_the_title_as_picture_text(self):
         self.banner("Eid sale on everything", text_tone="none")
         page = self.client.get("/").content.decode()
-        self.assertIn('alt="Eid sale on everything"', page)
-        self.assertNotIn("sh-hero__title", page)
+        self.assertIn('class="hs-cover" href="/sale/" aria-label="Eid sale on everything"', page)
+        self.assertNotIn("<h2>Eid sale on everything</h2>", page)
 
 
 class CirclesAndFooterTests(GadgetCase):
@@ -211,27 +222,31 @@ class CirclesAndFooterTests(GadgetCase):
         category.image = SimpleUploadedFile(f"{slug}.jpg", jpeg_bytes(), "image/jpeg")
         category.save()
 
-    def test_circles_are_main_categories_with_a_picture_in_admin_order(self):
-        for slug in ("footwear", "drones-rc-gadgets", "watches-wearables"):
+    def test_circles_are_categories_with_products_and_a_picture_in_admin_order(self):
+        for slug in ("drones-rc-gadgets", "projectors", "kitchen-gadgets"):
             self.picture(slug)
+        self.gadget("Mini Drone", "drones-rc-gadgets")
+        self.gadget("Rice Cooker", "kitchen-gadgets")
+        menu.clear()
         names = self.circles()
-        for name in ("Shoes & Footwear", "Drones", "Watches & Wearables"):
-            self.assertIn(name, names)
+        self.assertIn("Drones", names)
+        self.assertIn("Kitchen Gadgets", names)
         orders = {c.slug: c.order for c in Category.objects.filter(parent=None)}
-        picked = [c["slug"] for c in menu.category_menu()["for_you"]]
+        picked = [c["slug"] for c in menu.category_menu()["for_you"] if "slug" in c]
         self.assertEqual(picked, sorted(picked, key=lambda slug: orders[slug]))
-        self.assertNotIn("Projectors", names)  # no picture of its own and no product photo yet
+        self.assertNotIn("Projectors", names)  # a picture, but nothing to sell yet
 
-    def test_ticking_trending_on_main_categories_chooses_them_and_old_subcategory_ticks_are_ignored(self):
-        for slug in ("footwear", "drones-rc-gadgets", "kitchen-gadgets"):
+    def test_ticking_trending_chooses_the_circles(self):
+        for slug in ("drones-rc-gadgets", "kitchen-gadgets"):
             self.picture(slug)
-        Category.objects.filter(parent__isnull=False).update(is_trending=True)  # left over from the old shop
+            self.gadget(f"Item {slug}"[:18], slug)
+        Category.objects.update(is_trending=False)
+        menu.clear()
         self.assertIn("Kitchen Gadgets", self.circles())
-        for slug in ("drones-rc-gadgets", "footwear"):
-            category = Category.objects.get(slug=slug)
-            category.is_trending = True
-            category.save()
-        self.assertEqual(sorted(self.circles()), ["Drones", "Shoes & Footwear"])
+        category = Category.objects.get(slug="drones-rc-gadgets")
+        category.is_trending = True
+        category.save()
+        self.assertEqual(self.circles(), ["Drones"])
 
     def test_footer_shows_real_contact_details_and_only_working_payment_methods(self):
         site = load_settings()
@@ -259,7 +274,7 @@ class CirclesAndFooterTests(GadgetCase):
         site.save()
         clear_site_cache()
         page = self.client.get("/").content.decode()
-        self.assertIn('placeholder="Search in Store"', page)
+        self.assertIn('<span class="st-word">Store</span>', page)
         self.assertIn("&copy; ", page)
         self.assertIn("Store. All rights reserved.", page)
 
@@ -288,10 +303,12 @@ class ImportTests(GadgetCase):
         self.assertEqual([i.order for i in product.images.all()], [0, 1, 2, 3, 4])
         with product.images.first().image.open("rb") as fh:  # the first file named is the main photo
             self.assertLess(abs(Image.open(fh).convert("RGB").getpixel((30, 30))[0] - 30), 12)
+        switch_on("shop_catalogue")
         page = self.client.get("/").content.decode()
         row = page[page.index('id="catalogue"'):]
         self.assertIn("20000 mAh Power Bank", row)
-        self.assertEqual(row[:row.index("</article>")].count("data-slide-to"), 5)  # its own 5-photo slider
+        listing = self.client.get(product.category.get_absolute_url()).content.decode()
+        self.assertEqual(listing.split(f'data-product="{product.pk}"')[1].split("</article>")[0].count("data-slide-to"), 5)
 
     def test_bad_rows_save_nothing(self):
         files = {"ok.jpg": jpeg_bytes(), "fake.jpg": b"<html>not an image</html>"}
@@ -336,6 +353,7 @@ class CategoryPhotoTests(GadgetCase):
         call_command("category_photos", "--apply", stdout=out)
         self.assertTrue(Category.objects.get(slug="drones-rc-gadgets").image)
         self.assertEqual(Category.objects.get(slug="wireless-earbuds-headphones").image.name, own)
+        self.gadget("Mini Drone", "drones-rc-gadgets")
         menu.clear()
         drones = next(c for c in menu.category_menu()["for_you"] if c["name"] == "Drones")
         self.assertTrue(drones["image"])

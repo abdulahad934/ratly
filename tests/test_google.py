@@ -203,15 +203,16 @@ class CustomerGoogleTests(GoogleTestCase):
 
     def test_buttons_show_only_when_configured(self):
         start = f'action="{reverse("accounts:google_start")}"'
-        for name in ("accounts:register", "dashboard:login"):
-            self.assertContains(self.client.get(reverse(name)), 'class="gsi"')
-        self.assertContains(self.client.get(reverse("accounts:login")), start)  # the round button on Sign In
-        self.assertContains(self.client.get(reverse("accounts:login")), 'aria-label="Sign in with Google"')
+        self.assertContains(self.client.get(reverse("dashboard:login")), 'class="gsi"')
+        for name in ("accounts:login", "accounts:register"):
+            page = self.client.get(reverse(name))
+            self.assertContains(page, start)
+            self.assertContains(page, ">Continue with Google</span>")
         with self.settings(GOOGLE_OAUTH={"client_id": "", "client_secret": ""}):
-            self.assertNotContains(self.client.get(reverse("accounts:register")), 'class="gsi"')
-            login = self.client.get(reverse("accounts:login"))
-            self.assertNotContains(login, start)
-            self.assertContains(login, "Google sign-in is not available yet")
+            for name in ("accounts:login", "accounts:register"):
+                page = self.client.get(reverse(name))
+                self.assertNotContains(page, start)
+                self.assertContains(page, "Google sign-in is not available yet")
             self.assertContains(self.client.get(reverse("dashboard:login")), "pending configuration")
             response = self.client.post(reverse("accounts:google_start"), {"mode": "customer"})
             self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)

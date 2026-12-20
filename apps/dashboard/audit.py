@@ -44,7 +44,7 @@ def diff(before, after):
 
 @receiver(user_logged_in)
 def logged_in(sender, request, user, **kwargs):
-    LoginEvent.objects.create(user=user, email=user.email, success=True, detail=getattr(request, "login_method", ""),
+    LoginEvent.objects.create(user=user, email=user.label, success=True, detail=getattr(request, "login_method", ""),
                               ip=client_ip(request) or None,
                               user_agent=request.META.get("HTTP_USER_AGENT", "")[:200])
 

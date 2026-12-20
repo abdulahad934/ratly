@@ -310,7 +310,7 @@ def report_customers(start, end, params):
         orders_in=Count("orders", distinct=True), value=Sum("orders__total"), last=Max("orders__created_at"))
         .order_by("-value")[:200])
     return {"columns": ["Customer", "Orders", "Spent (BDT)", "Last order"],
-            "rows": [[u.get_full_name() or u.email, u.orders_in, u.value, u.last] for u in found],
+            "rows": [[u.get_full_name() or u.label, u.orders_in, u.value, u.last] for u in found],
             "note": "Customers with an account. Guest orders appear in the sales report."}
 
 
@@ -383,10 +383,68 @@ def report_campaigns(start, end, params):
             "note": "Link campaigns count orders from visitors who arrived with ?utm_campaign= in the address."}
 
 
+def by_option(start, end, field, heading, unknown):
+    """Units and sales per size or colour, from the options customers really ordered."""
+    found = (OrderItem.objects.filter(order__in=sales(start, end)).values(option=F(f"variant__{field}__name")).annotate(
+        units=Sum("quantity"), back=Sum("returned_quantity"), orders=Count("order", distinct=True),
+        value=Sum(ExpressionWrapper(F("unit_price") * F("quantity"), output_field=MONEY))).order_by("-units", "option"))
+    rows = [[r["option"] or unknown, r["orders"], r["units"], r["back"] or 0, r["value"] or ZERO] for r in found]
+    return {"columns": [heading, "Orders", "Units sold", "Units returned", "Sales (BDT)"], "rows": rows,
+            "totals": ["Total", "", sum(r[2] for r in rows), sum(r[3] for r in rows), sum((r[4] for r in rows), ZERO)]}
+
+
+def report_sizes(start, end, params):
+    return by_option(start, end, "size", "Size (EU)", "No size, or the option was removed")
+
+
+def report_colours(start, end, params):
+    return by_option(start, end, "color", "Colour", "No colour, or the option was removed")
+
+
+def report_collections(start, end, params):
+    from apps.catalog.models import Collection, Product
+    items = OrderItem.objects.filter(order__in=sales(start, end))
+    rows = []
+    for col in Collection.objects.all():
+        wanted = col.categories.values("pk")
+        members = Product.objects.filter(Q(pk__in=col.products.values("pk")) | Q(category__in=wanted)
+                                         | Q(category__parent__in=wanted))
+        data = items.filter(product__in=members.values("pk")).aggregate(
+            orders=Count("order", distinct=True), units=Sum("quantity"),
+            value=Sum(ExpressionWrapper(F("unit_price") * F("quantity"), output_field=MONEY)))
+        rows.append([col.name, col.visible_products().count(), data["orders"], data["units"] or 0, data["value"] or ZERO])
+    rows.sort(key=lambda r: (-r[4], r[0]))
+    return {"columns": ["Collection", "Styles on sale", "Orders", "Units sold", "Sales (BDT)"], "rows": rows,
+            "note": "A product can be in several collections, so the rows are not added up."}
+
+
+def report_restock(start, end, params):
+    """Options at or below their low-stock level, with the days the stock lasts at the pace of real sales."""
+    from apps.catalog.models import Inventory, Product
+    days = (end - start).days + 1
+    sold = dict(OrderItem.objects.filter(order__in=sales(start, end), variant__isnull=False).order_by().values(
+        "variant").annotate(n=Sum("quantity")).values_list("variant", "n"))
+    rows = []
+    for inventory in Inventory.objects.filter(variant__product__status=Product.Status.ACTIVE).select_related(
+            "variant__product", "variant__size", "variant__color"):
+        units = sold.get(inventory.variant_id, 0)
+        left = int(inventory.quantity * days / units) if units else None
+        if inventory.quantity <= inventory.low_stock_level or (left is not None and left <= 14):
+            rows.append([inventory.variant.sku, inventory.variant.product.name, inventory.variant.label or "One size",
+                         inventory.quantity, inventory.low_stock_level, units, "No sales yet" if left is None else left])
+    rows.sort(key=lambda r: (r[3] > 0, r[6] if isinstance(r[6], int) else 10**6, -r[5], r[0]))
+    return {"columns": ["SKU", "Product", "Option", "In stock", "Low at", "Sold in the period", "Days left"], "rows": rows,
+            "note": "Options at their low-stock level, or with two weeks or less left at the pace they sold in this period."}
+
+
 REPORTS = {
     "sales": ("Sales", report_sales, "dashboard.view_reports"),
     "categories": ("Sales by category", report_categories, "dashboard.view_reports"),
     "products": ("Product performance", report_products, "dashboard.view_reports"),
+    "sizes": ("Sales by size", report_sizes, "dashboard.view_reports"),
+    "colours": ("Sales by colour", report_colours, "dashboard.view_reports"),
+    "collections": ("Sales by collection", report_collections, "dashboard.view_reports"),
+    "restock": ("Low stock and restock", report_restock, "dashboard.view_reports"),
     "inventory": ("Inventory value", report_inventory, "dashboard.view_reports"),
     "customers": ("Top customers", report_customers, "dashboard.view_reports"),
     "pnl": ("Profit and loss", report_pnl, "dashboard.view_finance"),

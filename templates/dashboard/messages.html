@@ -16,7 +16,7 @@
     <nav class="msg-filters" aria-label="Filter">{% for key, label in filters %}<a href="?state={{ key }}{% if term %}&q={{ term|urlencode }}{% endif %}"{% if state == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
     <ul class="msg-items">{% for c in listing %}<li><a href="?{{ query }}{% if query %}&{% endif %}c={{ c.pk }}"{% if current.pk == c.pk %} aria-current="true"{% endif %} class="{% if c.unread %}is-unread{% endif %}">
       <span class="msg-avatar">{% if c.buyer.profile.avatar %}<img src="{{ c.buyer.profile.avatar.url }}" alt="">{% else %}{{ c.buyer_name|default:"?"|slice:":1"|upper }}{% endif %}</span>
-      <span class="msg-items__body"><span class="msg-items__top"><b>{{ c.buyer_name|default:c.buyer.email }}</b><time>{{ c.updated_at|date:"j M, H:i" }}</time></span>
+      <span class="msg-items__body"><span class="msg-items__top"><b>{{ c.buyer_name|default:c.buyer.label }}</b><time>{{ c.updated_at|date:"j M, H:i" }}</time></span>
         <span class="msg-items__product">{% if c.product_image %}<img src="{{ c.product_image|thumb:200 }}" alt="" width="22" height="22">{% endif %}{{ c.product_name|default:c.subject|truncatechars:42 }}</span>
         <span class="msg-items__last">{% if c.last %}{% if not c.last.from_buyer %}Store: {% endif %}{{ c.last.body|default:c.last.attachment_name|truncatechars:60 }}{% endif %}</span>
         <span class="msg-items__tags">{% if c.status == "resolved" %}<em class="pill">Resolved</em>{% elif c.last_from_buyer %}<em class="pill pill--pending">Awaiting reply</em>{% else %}<em class="pill pill--active">Replied</em>{% endif %}{% if c.assigned_to %}<em class="pill">→ {{ c.assigned_to.first_name|default:c.assigned_to.email|truncatechars:14 }}</em>{% endif %}</span></span>
@@ -28,7 +28,7 @@
   {# ---------- Middle: chat ---------- #}
   <section class="card msg-chat" aria-label="Conversation">
     {% if current %}
-    <header class="msg-chat__head"><div><a class="link msg-back" href="?{{ query }}">← All</a><h2>{{ current.buyer_name|default:current.buyer.email }}</h2><p class="muted">{{ current.get_kind_display }} · started {{ current.created_at|date:"j M Y, H:i" }}{% if current.quantity %} · wants {{ current.quantity }}{% endif %} · with {{ current.seller_name }}</p></div>
+    <header class="msg-chat__head"><div><a class="link msg-back" href="?{{ query }}">← All</a><h2>{{ current.buyer_name|default:current.buyer.label }}</h2><p class="muted">{{ current.get_kind_display }} · started {{ current.created_at|date:"j M Y, H:i" }}{% if current.quantity %} · wants {{ current.quantity }}{% endif %} · with {{ current.seller_name }}</p></div>
       <span class="pill{% if current.status == 'open' %} pill--active{% endif %}" data-thread-status>{{ current.get_status_display }}</span></header>
     <ol class="mk-chat msg-bubbles" data-chat data-updates="{% url 'marketplace:thread_updates' current.pk %}" data-last="{{ last_id }}" aria-live="polite">{% include "marketplace/_messages.html" %}</ol>
     {% if can_reply %}<form class="msg-reply" method="post" action="{% url 'dashboard:message_reply' current.pk %}" enctype="multipart/form-data" novalidate>{% csrf_token %}<input type="hidden" name="query" value="{{ query }}">

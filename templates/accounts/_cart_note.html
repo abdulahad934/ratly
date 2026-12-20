@@ -1,0 +1,1 @@
+{% url 'cart:detail' as cart_url %}{% if next == cart_url and cart_count %}<p class="signin__cart" role="status">{% icon "shopping-bag" 18 %}<span><b>Your cart is saved</b> ({{ cart_count }} item{{ cart_count|pluralize }}). {{ text }}</span></p>{% endif %}

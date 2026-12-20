@@ -232,7 +232,7 @@ def search(request):
             found = User.objects.filter(is_staff=False).filter(
                 Q(email__icontains=term) | Q(first_name__icontains=term) | Q(last_name__icontains=term)
                 | Q(profile__phone__icontains=term)).only("pk", "email", "first_name", "last_name")[:6]
-            groups.append(("Customers", [(u.get_full_name() or u.email, u.email, f"/dashboard/customers/{u.pk}/")
+            groups.append(("Customers", [(u.get_full_name() or u.label, u.label, f"/dashboard/customers/{u.pk}/")
                                          for u in found]))
         groups.append(("Pages", [(p["label"], p["group"], p["url"]) for p in nav.pages(user, term)[:6]]))
         groups = [g for g in groups if g[1]]

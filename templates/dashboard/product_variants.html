@@ -11,7 +11,7 @@
 <td class="c-col">{{ f.color }}{% for e in f.color.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
 <td class="c-size">{{ f.size }}</td>
 <td class="c-other">{{ f.other }}{% for e in f.other.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
-<td class="c-sku">{{ f.own_sku }}{% if f.instance.pk and not f.instance.own_sku %}<small class="help">{{ f.instance.sku }}</small>{% endif %}</td>
+<td class="c-sku">{{ f.own_sku }}{% for e in f.own_sku.errors %}<small class="error">{{ e }}</small>{% endfor %}{% if f.instance.pk and not f.instance.own_sku %}<small class="help">{{ f.instance.sku }}</small>{% endif %}</td>
 <td class="c-price">{{ f.price_adjustment }}{% for e in f.price_adjustment.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
 <td class="c-photo">{{ f.image }}</td>
 <td class="c-code">{{ f.barcode }}</td>

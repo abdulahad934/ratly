@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Checkout | {{ BRAND.name }}{% endblock %}
 {% block content %}
 <div class="page wrap"><h1 class="page-title">Checkout</h1>
-{% if not user.is_authenticated %}<p class="notice">Have an account? <a class="link" href="{% url 'accounts:login' %}?next={{ request.path }}">Sign in</a> for saved addresses, or continue as a guest.</p>{% endif %}
+{% if not user.is_authenticated %}<p class="notice">Have an account? <a class="link" data-auth-open="login" href="{% url 'accounts:login' %}?next={{ request.path }}">Log in</a> for saved addresses, or continue as a guest.</p>{% endif %}
 <div class="two">
   <form method="post" id="checkout" data-checkout data-goods="{{ prices.goods }}" data-dhaka="{{ dhaka_charge }}" data-outside="{{ outside_charge }}" data-dhaka-days="{{ DELIVERY.inside_dhaka_days }}" data-outside-days="{{ DELIVERY.outside_dhaka_days }}">{% csrf_token %}
     <input type="hidden" name="expected_goods" value="{{ prices.goods }}">

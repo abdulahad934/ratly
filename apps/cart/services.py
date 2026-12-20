@@ -1,5 +1,7 @@
+from django.contrib import messages
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 
 from apps.catalog.models import Product, ProductVariant
 
@@ -53,7 +55,13 @@ def moq_problem(items):
 def is_sellable(variant):
     product, category = variant.product, variant.product.category
     return (product.status == Product.Status.ACTIVE and category.is_active
-            and (category.parent is None or category.parent.is_active))
+            and (category.parent is None or category.parent.is_active)
+            and not missing_size(variant))
+
+
+def missing_size(variant):
+    """Footwear is only sold in a size the customer chose."""
+    return variant.size_id is None and variant.product.needs_size
 
 
 def cart_count(request):
@@ -107,16 +115,33 @@ def toggle_wishlist(request, product):
 
 def merge_guest_data(request, user):
     """After sign-in, move the visitor's cart and wishlist into the account."""
+    request.session.pop("cart_adds", None)  # one-time Add to Cart tokens belong to the guest cart
     if cart_id := request.session.pop("cart_id", None):
-        guest = Cart.objects.filter(pk=cart_id, user=None).first()
-        if guest:
-            cart, _ = Cart.objects.get_or_create(user=user)
-            for item in cart_items(guest):
-                set_quantity(cart, item.variant, item.quantity, add=True)
-            guest.delete()
+        for problem in _merge_guest_cart(cart_id, user):
+            messages.info(request, problem, fail_silently=True)
     ids = request.session.pop("wishlist", [])
     for product in Product.objects.filter(pk__in=ids):
         WishlistItem.objects.get_or_create(user=user, product=product)
+
+
+@transaction.atomic
+def _merge_guest_cart(cart_id, user):
+    """Move a guest cart into the account's cart exactly once. Returns messages about items that did not fully fit.
+
+    The first statement claims the guest cart by writing to it. A second sign-in request for the same browser (a
+    double click, a repeated Google callback) waits for this one, then finds the guest cart gone and adds nothing."""
+    if not Cart.objects.filter(pk=cart_id, user=None).update(updated_at=timezone.now()):
+        return []
+    guest = Cart.objects.get(pk=cart_id)
+    cart, _ = Cart.objects.get_or_create(user=user)
+    problems = []
+    # Largest first, so a product's minimum order (all options together) is met before its smaller lines are added.
+    for item in sorted(cart_items(guest), key=lambda i: -i.quantity):
+        saved, problem = set_quantity(cart, item.variant, item.quantity, add=True)
+        if problem:
+            problems.append(f"{item.variant.product.name}: {problem}")
+    guest.delete()
+    return problems
 
 
 def get_variant(variant_id):

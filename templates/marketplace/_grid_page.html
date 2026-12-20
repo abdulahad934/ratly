@@ -1,2 +1,2 @@
-{% for product in grid %}{% include "includes/market_card.html" with compact=1 %}{% endfor %}
+{% for product in grid %}{% include "includes/product_card.html" %}{% endfor %}
 {% if grid.has_next %}<a hidden data-next href="{% url 'marketplace:grid' %}?page={{ grid.next_page_number }}"></a>{% endif %}

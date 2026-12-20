@@ -1,8 +1,8 @@
 {% extends "base.html" %}{% block title %}About us | {{ BRAND.name }}{% endblock %}
 {% block content %}
 <div class="page narrow prose"><h1 class="page-title">About {{ BRAND.name }}</h1>
-<p>{{ BRAND.name }} is a marketplace for smart gadgets, electronics, shoes, bags, travel accessories, watches, wearables and useful everyday products. You can buy a single item or order in bulk at wholesale prices.</p>
-<h2>How it works</h2><p>Every product is sold and shipped by {{ BRAND.name }}. Each product page shows its price, any lower prices for larger quantities and the minimum order. You can message us about any product, ask for a quotation or request a sample before ordering in bulk.</p>
+<p>{{ BRAND.name }} is a footwear store: shoes, sneakers, boots and sandals.</p>
+<h2>How it works</h2><p>Every product is sold and shipped by {{ BRAND.name }}. Each product page shows the price and the sizes and colours in stock. You can message us about any shoe before you order.</p>
 <h2>Made easy for Bangladesh</h2><p>We deliver to all 64 districts, with cash on delivery available everywhere. If something is not right, you can return it within {{ RETURN_DAYS }} days.</p>
 <div class="actions"><a class="btn" href="{% url 'catalog:new' %}">See what is new</a><a class="btn btn--outline" href="{% url 'core:contact' %}">Contact us</a></div></div>
 {% endblock %}

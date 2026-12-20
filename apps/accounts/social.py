@@ -90,20 +90,26 @@ def _redirect_uri(request, code):
     return request.build_absolute_uri(reverse("accounts:social_callback", args=[code]))
 
 
-def _failure_page(mode):
-    return "accounts:profile" if mode == "connect" else "accounts:login"
+def _failure_page(mode, target="", **query):
+    """Where a refused or cancelled attempt goes. Customers keep their return address (for example the cart)."""
+    if mode == "connect":
+        return reverse("accounts:profile")
+    query = {**query, **({"next": target} if target else {})}
+    return reverse("accounts:login") + (f"?{urlencode(query)}" if query else "")
 
 
 def _record(request, user, email, success, detail):
     from apps.dashboard.models import LoginEvent
+    if not success:
+        request.sign_in_problem = detail.partition(": ")[2]  # popup.py turns this into a message
     LoginEvent.objects.create(user=user, email=email[:254], success=success, detail=detail[:60],
                               ip=client_ip(request) or None, user_agent=request.META.get("HTTP_USER_AGENT", "")[:200])
 
 
-def _refuse(request, mode, message, user=None, email="", detail="refused"):
+def _refuse(request, mode, message, user=None, email="", detail="refused", target=""):
     _record(request, user, email, False, detail)
     messages.error(request, message)
-    return redirect(_failure_page(mode))
+    return redirect(_failure_page(mode, target))
 
 
 @require_POST
@@ -112,16 +118,17 @@ def start(request, provider):
     """The button posts here (with the CSRF token); we send the browser to the provider's sign-in page."""
     info = _provider(provider)
     mode = request.POST.get("mode") if request.POST.get("mode") in MODES else "customer"
+    target = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure()):
+        target = ""
     if not configured(provider):
         messages.error(request, f"{info['label']} sign-in is not set up yet. Please use your email and password.")
-        return redirect(_failure_page(mode))
+        return redirect(_failure_page(mode, target))
     if mode == "connect" and not request.user.is_authenticated:
         return redirect("accounts:login")
-    target = request.POST.get("next", "")
-    safe = target and url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure())
     state = secrets.token_urlsafe(32)
     request.session["social_flow"] = {"provider": provider, "state": state, "mode": mode,
-                                      "next": target if safe else "", "at": int(time.time())}
+                                      "next": target, "at": int(time.time())}
     query = {"response_type": "code", "client_id": info["conf"]()["client_id"], "state": state,
              "redirect_uri": _redirect_uri(request, provider), "scope": info["scope"]}
     return redirect(f"{info['authorize']()}?{urlencode(query)}")
@@ -134,71 +141,72 @@ def callback(request, provider):
     label = info["label"]
     flow = request.session.pop("social_flow", None) or {}
     mode = flow.get("mode") if flow.get("mode") in MODES else "customer"
+    target = flow.get("next", "")
     if not configured(provider):
-        return redirect(_failure_page(mode))
+        return redirect(_failure_page(mode, target))
     if request.GET.get("error"):
         # The person pressed "Cancel", or the provider refused the request.
         cancelled = request.GET["error"] in ("access_denied", "user_cancelled_login", "user_cancelled_authorize")
         messages.info(request, f"{label} sign-in was cancelled." if cancelled
                       else f"{label} did not complete the sign-in. Please try again.")
-        return redirect(_failure_page(mode))
+        return redirect(_failure_page(mode, target))
     state = request.GET.get("state", "")
     if (flow.get("provider") != provider or not state or not hmac.compare_digest(state, str(flow.get("state", "")))
             or time.time() - flow.get("at", 0) > STATE_MAX_AGE):
         return _refuse(request, mode, f"{label} sign-in expired or was not started here. Please try again.",
-                       detail=f"{label}: bad state")
+                       detail=f"{label}: bad state", target=target)
     code = request.GET.get("code", "")
     if not code:
         return _refuse(request, mode, f"{label} sign-in could not be completed. Please try again.",
-                       detail=f"{label}: no code")
+                       detail=f"{label}: no code", target=target)
     try:
         profile = info["profile"](_exchange(request, provider, info, code))
     except ProviderError as exc:
-        return _refuse(request, mode, str(exc), detail=f"{label}: invalid response")
+        return _refuse(request, mode, str(exc), detail=f"{label}: invalid response", target=target)
     except (requests.RequestException, ValueError):
         log.warning("%s sign-in: provider could not be reached or answered badly", label, exc_info=True)
         messages.error(request, f"{label} could not be reached. Please try again in a moment.")
-        return redirect(_failure_page(mode))
+        return redirect(_failure_page(mode, target))
 
     uid, email = profile["uid"], profile["email"].strip().lower()
     if not uid:
         return _refuse(request, mode, f"{label} sign-in could not be completed. Please try again.",
-                       detail=f"{label}: no account ID")
+                       detail=f"{label}: no account ID", target=target)
     if mode == "connect":
         return _connect(request, provider, label, uid, email)
     if not email:
         return _refuse(request, mode, f"Your {label} account did not share an email address, so we cannot sign you "
                                       "in with it. Please create an account with your email instead.",
-                       detail=f"{label}: no email")
+                       detail=f"{label}: no email", target=target)
     if not profile["email_verified"]:
         return _refuse(request, mode, f"This {label} account's email address is not verified by {label}.",
-                       email=email, detail=f"{label}: email not verified")
+                       email=email, detail=f"{label}: email not verified", target=target)
 
     link = SocialAccount.objects.select_related("user").filter(provider=provider, uid=uid).first()
     user = link.user if link else User.objects.filter(email__iexact=email).first()
     if user is not None and not user.is_active:
         return _refuse(request, mode, "This account is blocked. Please contact the shop.", user, email,
-                       f"{label}: blocked account")
+                       f"{label}: blocked account", target=target)
     if user is not None and user.is_staff:
         return _refuse(request, mode, f"Staff accounts cannot sign in with {label}. Please use your password.",
-                       user, email, f"{label}: staff account")
+                       user, email, f"{label}: staff account", target=target)
     if user is None:
         user = _create_customer(provider, uid, email, profile)
         if user is None:
             messages.error(request, "Your account could not be created. Please try again.")
-            return redirect("accounts:login")
+            return redirect(_failure_page(mode, target))
         messages.success(request, "Welcome. Your account is ready.")
     elif link is None:
         # The email already has an account. Never link it silently: the owner signs in once, then connects.
         _record(request, user, email, False, f"{label}: account exists")
         messages.error(request, f"An account for {email} already exists. Sign in with your password (or the way "
                                 f"you signed in before), then use \"Connect {label}\" under My details.")
-        return redirect(reverse("accounts:login") + "?" + urlencode({"email": email}))
+        return redirect(_failure_page(mode, target, email=email))
     else:
         SocialAccount.objects.filter(pk=link.pk).update(email=email, last_login_at=timezone.now())
     request.login_method = label  # shown in the sign-in log
     login(request, user, backend=BACKEND)
-    return redirect(flow.get("next") or reverse("accounts:dashboard"))
+    return redirect(target or reverse("accounts:dashboard"))
 
 
 def _exchange(request, provider, info, code):
@@ -247,7 +255,9 @@ def _connect(request, provider, label, uid, email):
 
 def other_sign_in_methods(user, excluding):
     """How many other ways this person can still sign in, if `excluding` ("google" or "facebook") is removed."""
-    count = int(user.has_usable_password())
+    from .models import PhoneAccount
+    count = int(bool(user.email) and user.has_usable_password())  # a password needs an email to go with it
+    count += PhoneAccount.objects.filter(user=user).exists()
     if excluding != "google":
         count += GoogleAccount.objects.filter(user=user).exists()
     count += SocialAccount.objects.filter(user=user).exclude(provider=excluding).count()

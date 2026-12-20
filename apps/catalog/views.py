@@ -5,10 +5,11 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, Max, OuterRef, Q, Subquery, Sum
+from django.db.models import Case, Count, ExpressionWrapper, F, FloatField, Max, OuterRef, Q, Subquery, Sum, When
 from django.db.models.functions import Coalesce
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 from rest_framework import permissions, viewsets
 
@@ -18,16 +19,35 @@ from apps.core.templatetags.store import thumb
 from apps.orders.models import Order, OrderItem
 
 from .forms import ReviewForm
-from .models import Category, Collection, Color, Product, Size
+from .models import Brand, Category, Collection, Color, Product, ProductVariant, Size, StyleFamily
 from .serializers import ProductSerializer
 
 SORTS = {
     "newest": ("Newest", ["-created_at", "-id"]),
     "popular": ("Most popular", ["-popularity", "-is_featured", "-is_bestseller", "-id"]),
+    "sold": ("Best selling", ["-sold", "-popularity", "-id"]),
+    "rating": ("Customer rating", [F("review_average").desc(nulls_last=True), "-review_count", "-id"]),
+    "discount": ("Biggest discount", [F("discount_share").desc(nulls_last=True), "-id"]),
     "price": ("Price: low to high", ["final_price", "id"]),
     "-price": ("Price: high to low", ["-final_price", "id"]),
     "name": ("Name: A to Z", ["name", "id"]),
 }
+RATINGS = ["4", "3", "2"]
+
+
+def sorts_with_data(products):
+    """The sort choices that mean something here: sales, ratings and discounts only once there are some."""
+    from apps.marketplace.selectors import with_sold
+    missing = set()
+    if not with_sold(products).filter(sold__gt=0).exists():
+        missing.add("sold")
+        if not products.filter(pk__in=WishlistItem.objects.values("product")).exists():
+            missing.add("popular")
+    if not products.filter(reviews__is_approved=True).exists():
+        missing.add("rating")
+    if not products.on_sale().exists():
+        missing.add("discount")
+    return [(key, label) for key, (label, _order) in SORTS.items() if key not in missing]
 
 
 def with_popularity(products):
@@ -48,14 +68,25 @@ def money(value):
         return None
 
 
+def in_department(slug):
+    return Q(category__slug=slug) | Q(category__parent__slug=slug)
+
+
 def listing(request, products, title, intro="", category=None, default_sort="newest", **extra):
     """Shared product listing with filters, sorting and pages."""
+    from apps.marketplace.selectors import with_sold
     get = request.GET
     base = products
-    children = category.children.filter(is_active=True) if category else []
-    departments = [] if category else Category.objects.filter(parent=None, is_active=True)
+    stocked = set()  # departments and subcategories with a published product on this page
+    for own, parent in base.order_by().values_list("category__slug", "category__parent__slug").distinct():
+        stocked.update((own, parent))
+    current = category.children.filter(slug=get["sub"], is_active=True).first() if category and get.get("sub") else None
+    children = [c for c in category.children.filter(is_active=True)
+                if c.slug in stocked or c == current] if category else []
+    departments = [] if category else [c for c in Category.objects.filter(parent=None, is_active=True)
+                                       if c.slug in stocked or c.slug == get.get("cat")]
     if not category and (dept := get.get("cat")):
-        products = products.filter(Q(category__slug=dept) | Q(category__parent__slug=dept))
+        products = products.filter(in_department(dept))
     if get.get("sale"):
         products = products.on_sale()
     if get.get("new"):
@@ -64,56 +95,96 @@ def listing(request, products, title, intro="", category=None, default_sort="new
         products = products.wholesale()
     if get.get("dropship"):
         products = products.filter(dropshipping=True)
-    if sub := get.get("sub"):
-        products = products.filter(category__slug=sub)
-    # Size, colour and stock must match on the same variant.
-    variant = Q()
+    if slug := get.get("sub"):
+        products = products.filter(category__slug=slug)
+    styles = [s for s in get.getlist("style") if s in StyleFamily.values]
+    materials = [m for m in get.getlist("material") if m in Product.Material.values]
+    brands = [b for b in get.getlist("brand") if b.isdecimal()]
+    if styles:
+        products = products.filter(category__style__in=styles)
+    if materials:
+        products = products.filter(upper_material__in=materials)
+    if brands:
+        products = products.filter(brand__in=brands)
+    # Size, colour and stock must match on one and the same option, and that option must be in stock.
     sizes = [s for s in get.getlist("size") if s.isdecimal()]
     colors = [c for c in get.getlist("color") if c.isdecimal()]
-    if sizes:
-        variant &= Q(variants__size__in=sizes)
-    if colors:
-        variant &= Q(variants__color__in=colors)
-    if get.get("stock"):
-        variant &= Q(variants__inventory__quantity__gt=0)
-    if variant:
-        products = products.filter(pk__in=Product.objects.filter(variant).values("pk"))
-    products = with_popularity(products.for_cards())
+    if sizes or colors or get.get("stock"):
+        variant = Q(inventory__quantity__gt=0)
+        if sizes:
+            variant &= Q(size__in=sizes)
+        if colors:
+            variant &= Q(color__in=colors)
+        products = products.filter(pk__in=ProductVariant.objects.filter(variant).values("product"))
+    products = with_sold(with_popularity(products.for_cards())).annotate(discount_share=ExpressionWrapper(
+        (F("price") - F("final_price")) * 1.0 / F("price"), output_field=FloatField()))
     low, high = money(get.get("min")), money(get.get("max"))
     if low is not None:
         products = products.filter(final_price__gte=low)
     if high is not None:
         products = products.filter(final_price__lte=high)
+    rating = get.get("rating") if get.get("rating") in RATINGS else ""
+    if rating:
+        products = products.filter(review_average__gte=int(rating))
     sort = get.get("sort") if get.get("sort") in SORTS else default_sort
     page = Paginator(products.order_by(*SORTS[sort][1]), 12).get_page(get.get("page"))
     ids = base.order_by().values("pk")
+    facts = list(base.order_by().values_list("category__style", "upper_material").distinct())
+    used_styles, used_materials = ({row[n] for row in facts} for n in (0, 1))
+    sorts = sorts_with_data(base)
+    if sort not in dict(sorts):
+        sorts.append((sort, SORTS[sort][0]))
+    if current:
+        title, intro = current.name, current.description
     return render(request, "catalog/list.html", {
-        "title": title, "intro": intro, "category": category, "children": children, "departments": departments,
-        "page": page,
-        "sorts": [(key, label) for key, (label, _) in SORTS.items()], "sort": sort,
+        "title": title, "intro": intro, "category": category, "current": current, "children": children,
+        "departments": departments, "page": page, "sorts": sorts, "sort": sort,
         "all_sizes": Size.objects.filter(productvariant__product__in=ids).distinct(),
         "all_colors": Color.objects.filter(productvariant__product__in=ids).distinct(),
-        "chosen_sizes": sizes, "chosen_colors": colors,
-        "filter_count": len(sizes) + len(colors) + sum(bool(get.get(k)) for k in (
-            "min", "max", "stock", "sale", "new", "wholesale", "dropship", "verified")),
+        "all_brands": Brand.objects.filter(products__in=ids).distinct(),
+        "all_styles": [c for c in StyleFamily.choices if c[0] in used_styles],
+        "all_materials": [c for c in Product.Material.choices if c[0] in used_materials],
+        "has_ratings": "rating" in dict(sorts),
+        "chosen_sizes": sizes, "chosen_colors": colors, "chosen_brands": brands, "chosen_styles": styles,
+        "chosen_materials": materials, "chosen_rating": rating, "ratings": RATINGS,
+        "filter_count": sum(map(len, (sizes, colors, brands, styles, materials))) + bool(rating) + sum(
+            bool(get.get(k)) for k in ("min", "max", "stock", "sale", "new", "wholesale", "dropship")),
         "highest": base.aggregate(m=Max("price"))["m"], **extra,
     })
 
 
+# The single Shoes & Footwear department of the earlier shop. Its links still work: the department shows every
+# shoe, and its subcategories lead to the matching styles.
+OLD_FOOTWEAR = "footwear"
+OLD_STYLES = {"heels": ["heels"], "boots": ["boots"], "flats-sandals": ["sandals", "flats"],
+              "formal-shoes": ["formal"], "trainers": ["sneakers"]}
+
+
 def category(request, slug):
-    cat = get_object_or_404(Category, slug=slug, parent=None, is_active=True)
+    cat = Category.objects.filter(slug=slug, parent=None, is_active=True).first()
+    if cat is None and slug == OLD_FOOTWEAR and Category.objects.filter(needs_size=True, is_active=True).exists():
+        if styles := OLD_STYLES.get(request.GET.get("sub")):
+            return redirect(f"{request.path}?{urlencode({'style': styles}, doseq=True)}")
+        chosen = request.GET.getlist("style")
+        title = dict(StyleFamily.choices).get(chosen[0]) if len(chosen) == 1 else None  # Shop Sandals: "Sandals & Slides"
+        return listing(request, Product.objects.visible().footwear(), title or "All footwear")
+    if cat is None:
+        raise Http404
     products = Product.objects.visible().filter(Q(category=cat) | Q(category__parent=cat))
     return listing(request, products, cat.name, cat.description, cat)
 
 
 def new_arrivals(request):
     return listing(request, Product.objects.visible().filter(is_new_arrival=True), "New Arrivals",
-                   "The latest pieces, just in.")
+                   "The latest styles, just in.")
 
 
 def best_sellers(request):
-    return listing(request, Product.objects.visible().filter(is_bestseller=True), "Best Sellers",
-                   "The pieces our customers return to.")
+    """Counted from real orders, never from a tick box."""
+    from apps.marketplace.selectors import with_sold
+    sold = with_sold(Product.objects.visible()).filter(sold__gt=0).values("pk")
+    return listing(request, Product.objects.visible().filter(pk__in=sold), "Best Sellers",
+                   "What customers have ordered most.", default_sort="sold")
 
 
 def popular(request):
@@ -122,7 +193,7 @@ def popular(request):
 
 
 def sale(request):
-    return listing(request, Product.objects.visible().on_sale(), "Sale", "Selected pieces at a reduced price.")
+    return listing(request, Product.objects.visible().on_sale(), "Offers", "Styles at a reduced price.")
 
 
 def wholesale(request):
@@ -137,17 +208,38 @@ def dropshipping(request):
 
 def collection(request, slug):
     col = get_object_or_404(Collection, slug=slug)
-    return listing(request, Product.objects.visible().filter(collections=col), col.name, col.description)
+    return listing(request, col.visible_products(), col.name, col.description)
+
+
+DEPARTMENT_WORDS = {"men": "men", "mens": "men", "man": "men", "women": "women", "womens": "women", "woman": "women",
+                    "ladies": "women", "kids": "kids", "kid": "kids", "children": "kids", "unisex": "unisex"}
+EVERY_SHOE = {"shoe", "footwear", "and", "for", "&"}  # true of everything in the shop, so they filter nothing out
 
 
 def find_products(term):
     products = Product.objects.visible()
-    for word in term.split()[:6]:
+    if not term:
+        return products.none()
+    departments = set(Category.objects.filter(parent=None, is_active=True, needs_size=True).values_list("slug", flat=True))
+    for word in term.lower().replace("\u2019", "'").split()[:6]:
+        word = word.removesuffix("'s").rstrip("'") or word
+        department = DEPARTMENT_WORDS.get(word)
+        if department in departments:  # "men" must not find Women
+            products = products.filter(in_department(department))
+            continue
+        if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+            word = word[:-1]  # "boots" also finds a Boot
+        if departments and word in EVERY_SHOE:
+            continue
+        styles = [value for value, label in StyleFamily.choices if word in label.lower()]
+        materials = [value for value, label in Product.Material.choices if word in label.lower()]
         products = products.filter(
             Q(name__icontains=word) | Q(description__icontains=word) | Q(sku__icontains=word)
+            | Q(style__icontains=word) | Q(brand__name__icontains=word)
             | Q(category__name__icontains=word) | Q(category__parent__name__icontains=word)
+            | Q(category__style__in=styles) | Q(upper_material__in=materials)
             | Q(pk__in=Product.objects.filter(variants__color__name__icontains=word).values("pk")))
-    return products if term else products.none()
+    return products
 
 
 def suggest(request):
@@ -155,7 +247,7 @@ def suggest(request):
     term = request.GET.get("q", "").strip()[:80]
     found = find_products(term) if len(term) > 1 else Product.objects.none()
     if dept := request.GET.get("cat"):
-        found = found.filter(Q(category__slug=dept) | Q(category__parent__slug=dept))
+        found = found.filter(in_department(dept))
     return render(request, "catalog/_suggest.html", {"term": term, "products": found.for_cards()[:5]})
 
 
@@ -183,7 +275,8 @@ def product_context(product):
     flash = (PromotionItem.objects.filter(product=product, promotion__is_flash=True,
                                           promotion__status=Promotion.Status.RUNNING)
              .values_list("promotion__ends_at", flat=True).first()) if product.discount_price is not None else None
-    data = [{"id": v.pk, "o": dict(v.options), "stock": v.stock, "adj": str(v.price_adjustment),
+    unsized = {v.pk for v in variants if product.needs_size and not v.size_id}  # footwear without a size is not sold
+    data = [{"id": v.pk, "o": dict(v.options), "stock": 0 if v.pk in unsized else v.stock, "adj": str(v.price_adjustment),
              "sku": v.sku, "img": thumb(v.image.image, 1400) if v.image_id and v.image.image else ""}
             for v in variants]
     tiers = [[product.moq, str(product.current_price)]] + [
@@ -193,7 +286,7 @@ def product_context(product):
     if len(variants) == 1 and not variants[0].options:
         groups = []
     return {
-        "product": product, "in_stock": product.stock > 0, "flash_ends": flash, "option_groups": groups,
+        "product": product, "in_stock": any(v["stock"] > 0 for v in data), "sizes_missing": len(unsized) == len(variants) > 0, "flash_ends": flash, "option_groups": groups,
         "variants_json": json.dumps(data, separators=(",", ":")),
         "tiers_json": json.dumps(tiers, separators=(",", ":")),
     }
@@ -241,7 +334,10 @@ def product(request, slug):
     return render(request, "catalog/product.html", {
         **product_context(item), "specs": specs, "spec_groups": any(s.group for s in specs),
         "delivery": delivery_rows(item),
-        "related": related.filter(Q(category=main) | Q(category__parent=main))[:6],
+        "related": related.filter(Q(category=main) | Q(category__parent=main)).annotate(near=Case(
+            When(category=item.category_id, then=0),
+            When(category__style=item.category.style or "-", then=1), default=2)).order_by("near", "-created_at", "-id")[:6],
+        "chart": item.chart(), "facts": item.facts,
         "reviews": item.reviews.filter(is_approved=True).select_related("user")[:30],
         "rating": item.rating_summary(), "reviewed": reviewed,
         "review_form": ReviewForm() if user.is_authenticated and not reviewed and has_received(user, item) else None,

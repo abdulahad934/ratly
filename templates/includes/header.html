@@ -13,31 +13,28 @@
     <a class="logo mk-logo" href="{% url 'core:home' %}">{% include "includes/logo.html" %}</a>
     <div class="mk-search finder" data-finder="{% url 'catalog:suggest' %}">
       <form action="{% url 'catalog:search' %}" role="search">
-        <input type="search" name="q" value="{{ search_term }}" placeholder="Search in {{ BRAND.name }}" aria-label="Search products" required maxlength="80" autocomplete="off">
-        <button class="mk-search__go" aria-label="Search">{% icon "search" 18 %}<span>Search</span></button>
+        <button class="mk-search__go" aria-label="Search">{% icon "search" 20 %}</button>
+        <input type="search" name="q" value="{{ search_term }}" placeholder="Search shoes and sandals" aria-label="Search products" required maxlength="80" autocomplete="off">
       </form>
       <div class="suggest" data-suggest hidden></div>
     </div>
     <div class="mk-tools">
-      {% if user.is_staff %}<a class="mk-tool mk-only-wide" href="{% url 'dashboard:overview' %}">{% icon "layout-dashboard" 22 %}<span>Dashboard</span></a>{% endif %}
-      {% if user.is_authenticated %}
-      <a class="mk-tool mk-only-wide" href="{% url 'marketplace:inbox' %}" aria-label="Messages{% if UNREAD %}, {{ UNREAD }} new{% endif %}">{% icon "message-circle" 22 %}<span class="count" data-unread-badge data-counts="{% url 'marketplace:counts' %}"{% if not UNREAD %} hidden{% endif %}>{{ UNREAD }}</span></a>
-      <a class="mk-tool mk-account" href="{% url 'accounts:dashboard' %}">{% icon "user" 22 %}<span class="mk-account__text"><small>Hello, {{ user.first_name|default:"there" }}</small><b>Account &amp; orders</b></span></a>
-      {% else %}
-      <a class="mk-tool mk-account" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">{% icon "user" 22 %}<span class="mk-account__text"><small>Sign in</small><b>Account &amp; orders</b></span></a>
-      {% endif %}
-      <a class="mk-tool mk-only-wide" href="{% url 'cart:wishlist' %}" aria-label="Saved products">{% icon "heart" 22 %}<span class="count" data-count="wishlist"{% if not wishlist_ids %} hidden{% endif %}>{{ wishlist_ids|length }}</span></a>
-      <a class="mk-tool mk-cart" href="{% url 'cart:detail' %}" data-open-bag aria-label="Cart">{% icon "shopping-cart" 24 %}<span class="mk-cart__text">Cart</span><span class="count" data-count="cart"{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</span></a>
+      {% if user.is_staff %}<a class="mk-tool mk-only-wide" href="{% url 'dashboard:overview' %}">{% icon "layout-dashboard" 22 %}<span class="mk-tool__text">Dashboard</span></a>{% endif %}
+      {% include "includes/account_menu.html" %}
+      <a class="mk-tool" href="{% url 'marketplace:inbox' %}" aria-label="Messages{% if UNREAD %}, {{ UNREAD }} new{% endif %}">{% icon "message-circle" 22 %}<span class="mk-tool__text">Messages</span>{% if user.is_authenticated %}<span class="count" data-unread-badge data-counts="{% url 'marketplace:counts' %}"{% if not UNREAD %} hidden{% endif %}>{{ UNREAD }}</span>{% endif %}</a>
+      <a class="mk-tool mk-only-wide" href="{% url 'cart:wishlist' %}" aria-label="Wishlist">{% icon "heart" 22 %}<span class="mk-tool__text">Wishlist</span><span class="count" data-count="wishlist"{% if not wishlist_ids %} hidden{% endif %}>{{ wishlist_ids|length }}</span></a>
+      <a class="mk-tool mk-cart" href="{% url 'cart:detail' %}" data-open-bag aria-label="Bag">{% icon "shopping-bag" 22 %}<span class="mk-tool__text">Bag</span><span class="count" data-count="cart"{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</span></a>
     </div>
   </div>
   <nav class="mk-nav" aria-label="Categories" data-nav><div class="mk-wrap mk-nav__row">
+    <ul class="mk-nav__cats" data-nav-cats>
+      {% for c in MENU.tree %}<li><a class="mk-nav__link" href="{{ c.url }}"{% if request.path == c.url %} aria-current="page"{% endif %}>{{ c.label }}</a></li>{% endfor %}
+      {% for c in MENU.links %}<li><a class="mk-nav__link" href="{{ c.url }}"{% if request.get_full_path == c.url %} aria-current="page"{% endif %}>{{ c.name }}</a></li>{% endfor %}
+      {% url 'catalog:sale' as sale_url %}{% if MENU.offers %}<li><a class="mk-nav__link mk-nav__deals" href="{{ sale_url }}"{% if request.path == sale_url %} aria-current="page"{% endif %}>Offers</a></li>{% endif %}
+    </ul>
     <div class="mk-allcats" data-allcats>
       <button type="button" class="mk-nav__link mk-allcats__button" aria-expanded="false" aria-controls="all-categories" data-allcats-button>{% icon "layout-grid" 16 %}All Categories</button>
       <div class="mk-flyout" id="all-categories" data-allcats-panel>{% include "marketplace/_categories.html" with menu_id="fly" %}</div>
     </div>
-    <ul class="mk-nav__cats" data-nav-cats>
-      {% for c in MENU.tree %}{% if c.count or c.image %}<li><a class="mk-nav__link" href="{{ c.url }}"{% if request.path == c.url %} aria-current="page"{% endif %}>{% icon c.icon 15 %}{{ c.label }}</a></li>{% endif %}{% endfor %}
-      {% url 'catalog:sale' as sale_url %}<li><a class="mk-nav__link mk-nav__deals" href="{{ sale_url }}"{% if request.path == sale_url %} aria-current="page"{% endif %}>{% icon "badge-percent" 15 %}Deals</a></li>
-    </ul>
   </div></nav>
 </header>

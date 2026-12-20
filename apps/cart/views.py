@@ -2,7 +2,8 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -11,8 +12,8 @@ from apps.core.ratelimit import ratelimit
 from apps.orders.services import totals
 
 from .models import CartItem
-from .services import (MAX_PER_ITEM, cart_count, cart_items, get_cart, get_variant, set_quantity, toggle_wishlist,
-                       wishlist_ids)
+from .services import (MAX_PER_ITEM, cart_count, cart_items, get_cart, get_variant, missing_size, set_quantity,
+                       toggle_wishlist, wishlist_ids)
 
 
 def wants_json(request):
@@ -30,6 +31,11 @@ def cart_context(request):
     items = cart_items(get_cart(request))
     return {"items": items, "max_per_item": MAX_PER_ITEM,
             "prices": totals(items, request.session.get("coupon", ""), "Dhaka", request.user)}
+
+
+def sign_in_for_cart():
+    """Where a guest goes after Add to Cart: Log In, then back to the cart page."""
+    return f"{reverse('accounts:login')}?{urlencode({'next': reverse('cart:detail')})}"
 
 
 def cart_response(request, ok, message=""):
@@ -68,13 +74,34 @@ def add(request):
     variant = get_variant(number(request.POST.get("variant"), 0))
     if variant is None:
         return cart_response(request, False, "Please choose an available option.")
+    if missing_size(variant):
+        return cart_response(request, False, "Please choose a size.")
     quantity = max(1, min(number(request.POST.get("quantity"), 1), variant.product.max_quantity))
-    saved, problem = set_quantity(get_cart(request, create=True), variant, quantity, add=True)
+    cart, token = get_cart(request, create=True), request.POST.get("add_token", "")[:40]
+    if token and already_added(request, cart, variant, token):
+        saved, problem = 1, ""  # the same press sent twice (a retry, or Back and press again): nothing is added
+    else:
+        saved, problem = set_quantity(cart, variant, quantity, add=True)
+        if token and saved:
+            request.session["cart_adds"] = [*request.session.get("cart_adds", []), token][-20:]
     if request.POST.get("buy_now") and saved and not wants_json(request):
         if problem:
             messages.info(request, problem)
         return redirect("orders:checkout")  # checkout checks the MOQ and stock again before taking the order
+    if saved and not request.user.is_authenticated:
+        # The item is safe in the guest cart. Sign in next; signing in moves it into the account (services.merge_...).
+        if problem:
+            messages.info(request, problem)
+        if wants_json(request):
+            return JsonResponse({"ok": True, "message": problem, "count": cart_count(request),
+                                 "redirect": sign_in_for_cart()})
+        return redirect(sign_in_for_cart())
     return cart_response(request, bool(saved), problem or f"{variant.product.name} was added to your bag.")
+
+
+def already_added(request, cart, variant, token):
+    """True when this browser's earlier add with the same one-time token is still in the cart."""
+    return token in request.session.get("cart_adds", []) and cart.items.filter(variant=variant).exists()
 
 
 @require_POST

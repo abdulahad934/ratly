@@ -2,9 +2,10 @@ from django.conf import settings
 from django.contrib import messages
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from apps.catalog.models import Category, Collection, Product
+from apps.catalog.models import Category, Collection, Product, SizeChart
 from apps.catalog.views import SORTS, with_popularity
 
 from .forms import ContactForm, NewsletterForm
@@ -52,17 +53,22 @@ def market_sections(request, on, banners):
 
 
 def store_sections(request, on):
-    """The store homepage: banner slider, shortcut strip, deals and the catalogue. Empty parts are left out."""
+    """The store homepage: banner slider, footwear rows, offers and the catalogue. Empty parts are left out."""
     from apps.marketplace import selectors
     data = {}
     if "shop_hero" in on:
         data["hero_slides"] = list(Banner.objects.live().filter(placement=Banner.Placement.HERO))
     if "shop_shortcuts" in on:
         data["shortcuts"] = selectors.shortcuts(site())
+    if "shop_sizes" in on:
+        data["shop_sizes"] = selectors.shop_sizes()
     if "shop_deals" in on:
         data["deals"] = selectors.deals()
     if "shop_catalogue" in on:
-        data["catalogue"] = selectors.grid_page(1, skip_deals="shop_deals" in on)
+        data["catalogue"] = selectors.grid_page(1)
+    data["shoes"] = selectors.shoe_rows(request, on)
+    if data.get("deals"):
+        data["shoes"]["shop_deals"] = selectors.shoe_row("shop_deals", "Offers", reverse("catalog:sale"), data["deals"])
     if request.user.is_staff:
         data["missing"] = missing_content(on, data)
     return data
@@ -70,7 +76,6 @@ def store_sections(request, on):
 
 def missing_content(on, data):
     """Staff only: what the homepage is waiting for, with the place in the dashboard to add it."""
-    from django.urls import reverse
     from apps.marketplace.menu import category_menu
     missing = []
     if "shop_hero" in on and not data.get("hero_slides"):
@@ -79,9 +84,9 @@ def missing_content(on, data):
     if not Product.objects.visible().exists():
         missing.append(("No product is published, so the deals and catalogue are hidden.",
                         reverse("dashboard:products_import"), "Import products"))
-    unpictured = [t["name"] for t in category_menu()["tree"] if not t["image"]]
+    unpictured = [c["name"] for t in category_menu()["tree"] for c in (t["children"] or [t]) if not c["image"]]
     if "shop_categories" in on and unpictured:
-        missing.append((f"Main categories without a photo are left out of the category circles: {', '.join(unpictured)}.",
+        missing.append((f"Categories without a photo are left out of Shop by Category: {', '.join(unpictured)}.",
                         reverse("dashboard:crud", args=["categories"]), "Add photos"))
     return missing
 
@@ -138,6 +143,13 @@ def robots(request):
     lines = ["User-agent: *", "Disallow: /admin/", "Disallow: /dashboard/", "Disallow: /account/", "Disallow: /order/",
              "Disallow: /cart/", "Disallow: /checkout/", f"Sitemap: {settings.SITE_URL}/sitemap.xml"]
     return HttpResponse("\n".join(lines), content_type="text/plain")
+
+
+def size_guide(request):
+    """The general guide, then every size guide supplied for a brand."""
+    charts = SizeChart.objects.filter(is_active=True).select_related("brand", "department")
+    return render(request, "core/size_guide.html", {
+        "general": [c for c in charts if c.is_general], "brand_charts": [c for c in charts if c.brand_id and not c.is_general]})
 
 
 def page(request, slug):

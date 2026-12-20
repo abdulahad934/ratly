@@ -1,6 +1,6 @@
-{% if catalogue.object_list %}<section class="sh-section mk-wrap" aria-labelledby="sh-all-title" id="catalogue">
-  <div class="sh-head"><h2 id="sh-all-title">{% if deals %}More to explore{% else %}Shop our products{% endif %}</h2><span class="sh-head__count">{{ catalogue.paginator.count }} product{{ catalogue.paginator.count|pluralize }}</span></div>
-  <div class="mk-grid sh-grid" data-grid>{% for product in catalogue %}{% include "includes/market_card.html" with compact=1 lazy=deals %}{% endfor %}</div>
+{% if catalogue.object_list %}<section class="st-section mk-wrap" aria-labelledby="sh-all-title" id="catalogue">
+  <div class="st-head"><h2 id="sh-all-title">More Products</h2></div>
+  <div class="st-grid" data-grid>{% for product in catalogue %}{% include "includes/product_card.html" %}{% endfor %}</div>
   <p class="sr-only" aria-live="polite" data-more-status></p>
-  {% if catalogue.has_next %}<div class="mk-more"><a class="sh-more" href="{% url 'marketplace:grid' %}?page={{ catalogue.next_page_number }}" data-more>Load more{% icon "chevron-down" 16 %}</a></div>{% endif %}
+  <div class="st-more">{% if catalogue.has_next %}<a class="st-more__button" href="{% url 'marketplace:grid' %}?page={{ catalogue.next_page_number }}" data-more>Load More Products</a>{% endif %}<a class="st-more__button" href="{% if shop_sizes %}{% url 'catalog:category' 'footwear' %}{% else %}{% url 'catalog:popular' %}{% endif %}" data-more-end{% if catalogue.has_next %} hidden{% endif %}>View All Products</a></div>
 </section>{% endif %}

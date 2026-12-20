@@ -94,7 +94,7 @@ class ProductPageTests(GadgetTestCase):
         self.assertNotContains(page, " sold<")
         self.assertNotContains(page, "mk-verified\">")
         self.assertNotContains(page, "Fabric and care")
-        self.assertNotContains(page, "Size guide")
+        self.assertNotContains(page, 'id="size-guide"')  # only footwear has one
 
     def test_video_and_certificate_uploads_are_checked_by_content(self):
         from django.core.exceptions import ValidationError

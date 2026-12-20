@@ -1,4 +1,4 @@
-"""Order text messages through a Bangladeshi SMS gateway (BulkSMSBD-style HTTP API).
+"""Text messages (orders, and sign-in codes from apps/accounts/phone.py) through a Bangladeshi SMS gateway (BulkSMSBD-style HTTP API).
 
 Switched off until SMS_API_KEY and SMS_SENDER_ID are in .env. Messages are queued and sent by the background
 worker, so a slow gateway never delays a customer's checkout.
@@ -38,21 +38,30 @@ def queue_order_sms(order, event):
     return message
 
 
+def deliver(phone, text, timeout=20):
+    """Hand one text to the gateway. Returns (accepted, the gateway's answer). The text itself is never logged."""
+    if not is_configured():
+        return False, "SMS_API_KEY or SMS_SENDER_ID missing"
+    try:
+        response = requests.post(settings.SMS["api_url"], timeout=timeout, data={
+            "api_key": settings.SMS["api_key"], "senderid": settings.SMS["sender_id"],
+            "number": "88" + phone, "message": text, "type": "text"})
+        data = response.json()
+        ok = response.ok and str(data.get("response_code")) == "202"
+        answer = str(data.get("success_message") or data.get("error_message") or data)[:250]
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        ok, answer = False, exc.__class__.__name__
+    if not ok:
+        log.warning("SMS to ...%s failed: %s", phone[-3:], answer)
+    return ok, answer
+
+
 def send(message):
     if not is_configured():
         message.status, message.response = SmsMessage.Status.SKIPPED, "SMS_API_KEY or SMS_SENDER_ID missing"
         message.save(update_fields=["status", "response"])
         return False
-    try:
-        response = requests.post(settings.SMS["api_url"], timeout=20, data={
-            "api_key": settings.SMS["api_key"], "senderid": settings.SMS["sender_id"],
-            "number": "88" + message.phone, "message": message.text, "type": "text"})
-        data = response.json()
-        ok = response.ok and str(data.get("response_code")) == "202"
-        message.response = str(data.get("success_message") or data.get("error_message") or data)[:250]
-    except (requests.RequestException, ValueError) as exc:
-        ok, message.response = False, str(exc)[:250]
-        log.warning("SMS to %s failed: %s", message.phone, exc)
+    ok, message.response = deliver(message.phone, message.text)
     message.status = SmsMessage.Status.SENT if ok else SmsMessage.Status.FAILED
     message.save(update_fields=["status", "response"])
     return ok

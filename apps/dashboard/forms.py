@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 
 from apps.catalog.models import (Category, Color, PriceTier, Product, ProductCertificate, ProductImage, ProductSpec,
-                                 ProductVariant, ShippingOption, Size, clean_attributes)
+                                 ProductVariant, ShippingOption, Size, SizeChart, clean_attributes, clean_chart_rows)
 from apps.core.fields import validate_image
 
 
@@ -37,8 +37,9 @@ class ProductForm(forms.ModelForm):
 
     class Meta:
         model = Product
-        fields = ["name", "sku", "barcode", "category", "price", "discount_price", "cost_price", "status",
-                  "description", "details", "is_featured", "is_new_arrival", "is_bestseller", "seo_title",
+        fields = ["name", "sku", "barcode", "category", "brand", "style", "upper_material", "lining", "sole_material",
+                  "closure", "made_in", "size_chart", "price", "discount_price", "cost_price", "status",
+                  "description", "details", "is_featured", "is_new_arrival", "is_bestseller", "slider_order", "seo_title",
                   "seo_description", "moq", "unit", "dropshipping", "buyer_protection",
                   "sample_price", "sample_max_quantity", "ships_from", "ships_from_city", "dispatch_days", "video"]
         widgets = {"description": forms.Textarea(attrs={"rows": 5}), "details": forms.Textarea(attrs={"rows": 3}),
@@ -48,6 +49,10 @@ class ProductForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["category"].queryset = Category.objects.select_related("parent").order_by(
             "parent__order", "order", "name")
+        self.fields["size_chart"].queryset = SizeChart.objects.filter(is_general=False)
+        if not self.instance.pk and Category.objects.filter(needs_size=True).exists():
+            self.fields["unit"].initial = Product.Unit.PAIR
+        self.fields["is_bestseller"].help_text = "The shop's Best Sellers are counted from real orders, not from this tick."
         # Older forms, imports and scripts that do not send the wholesale fields keep a retail product.
         self.fields["moq"].required = False
         self.fields["unit"].required = False
@@ -71,6 +76,11 @@ class ProductForm(forms.ModelForm):
         data = super().clean()
         if len(data.get("sizes") or []) * len(data.get("colors") or []) > 200:
             raise ValidationError("Too many size and colour combinations.")
+        category = data.get("category")
+        if category and (category.parent or category).needs_size and data.get("status") == Product.Status.ACTIVE \
+                and not data.get("sizes") and not (
+                    self.instance.pk and self.instance.variants.exclude(options_key="").exclude(size=None).exists()):
+            self.add_error("sizes", "Tick the sizes you have before this shoe goes on sale, or save it as a draft.")
         return data
 
 
@@ -157,6 +167,13 @@ class VariantForm(forms.ModelForm):
             raise ValidationError("Use each option name once, at most 6, and put colour and size in their own columns.")
         return cleaned
 
+    def clean_own_sku(self):
+        sku = (self.cleaned_data.get("own_sku") or "").strip()
+        if sku and (ProductVariant.objects.filter(own_sku__iexact=sku).exclude(pk=self.instance.pk).exists()
+                    or Product.objects.filter(sku__iexact=sku).exists()):
+            raise ValidationError("Another product or option already uses this SKU.")
+        return sku
+
     def key(self):
         data = self.cleaned_data
         other = " / ".join(f"{n}: {v}" for n, v in data.get("other") or []).lower()
@@ -182,8 +199,14 @@ class BaseVariants(forms.BaseModelFormSet):
         super().clean()
         if any(self.errors):
             return
-        keys = [f.key() for f in self.forms if f.cleaned_data and not f.cleaned_data.get("DELETE")
+        used = [f for f in self.forms if f.cleaned_data and not f.cleaned_data.get("DELETE")
                 and (f.instance.pk or f.has_changed())]
+        keys = [f.key() for f in used]
+        skus = [f.cleaned_data["own_sku"].lower() for f in used if f.cleaned_data.get("own_sku")]
+        if len(skus) != len(set(skus)):
+            raise ValidationError("Two options have the same SKU.")
+        if self.product.needs_size and any(f.cleaned_data.get("size") is None for f in used):
+            raise ValidationError("Every option of a shoe needs a size.")
         if len(keys) != len(set(keys)):
             raise ValidationError("Two options have the same colour, size and other options.")
         if not keys:
@@ -192,6 +215,30 @@ class BaseVariants(forms.BaseModelFormSet):
 
 Variants = forms.modelformset_factory(ProductVariant, form=VariantForm, formset=BaseVariants, extra=3,
                                       can_delete=True, max_num=300, validate_max=True)
+
+
+class SizeChartForm(forms.ModelForm):
+    """The sizes are typed, or pasted from a spreadsheet, one per line."""
+    sizes = forms.CharField(
+        label="Sizes: EU, UK, foot length in cm", widget=forms.Textarea(attrs={"rows": 12, "placeholder": "EU, UK, cm"}),
+        help_text="One size per line: EU size, UK size, foot length. Use only the conversions supplied for this brand "
+                  "or model. Leave a value empty when it was not supplied, for example 42, , 26.5")
+
+    class Meta:
+        model = SizeChart
+        fields = ["name", "brand", "department", "sizes", "source", "note", "is_general", "is_active", "order"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["department"].queryset = Category.objects.filter(parent=None, needs_size=True)
+        self.fields["sizes"].initial = "\n".join(", ".join(row) for row in self.instance.rows or [])
+
+    def clean_sizes(self):
+        import re
+        rows = [re.split(r"\s*[,;\t]\s*", line.strip(" ")) for line in self.cleaned_data["sizes"].splitlines()
+                if line.strip()]
+        self.instance.rows = clean_chart_rows(rows)
+        return self.cleaned_data["sizes"]
 
 
 class DateRangeForm(forms.Form):

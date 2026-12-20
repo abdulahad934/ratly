@@ -1,0 +1,11 @@
+{% if row %}<section class="sh-section mk-wrap" aria-labelledby="{{ row.key }}-title" id="{{ row.key }}"{% if not row.lead %} data-scroller{% endif %}>
+  {% if row.lead %}<div class="sh-lead sh-lead--{{ row.products|length }}">
+    <div class="sh-lead__panel">
+      <div class="sh-lead__text"><h2 id="{{ row.key }}-title">{{ row.title }}</h2><p>{{ row.count }} style{{ row.count|pluralize }}</p><a class="sh-lead__cta" href="{{ row.url }}" aria-label="Shop all: {{ row.title }}">Shop all{% icon "arrow-right" 16 %}</a></div>
+      <a class="sh-lead__photo" href="{{ row.url }}" tabindex="-1" aria-hidden="true">{% for photo in row.lead.gallery|slice:":2" %}<img src="{{ photo.image|thumb:700 }}" alt="" width="700" height="700" loading="lazy" decoding="async">{% endfor %}</a>
+    </div>
+    {% for product in row.products %}{% include "includes/market_card.html" with compact=1 lazy=1 %}{% endfor %}
+  </div>{% else %}
+  <div class="sh-head"><h2 id="{{ row.key }}-title">{{ row.title }}</h2><a class="sh-head__all" href="{{ row.url }}" aria-label="View all: {{ row.title }}">View all{% icon "chevron-right" 16 %}</a><div class="sh-head__nav"><button type="button" data-scroll="-1" aria-label="Scroll {{ row.title }} back">{% icon "chevron-left" 18 %}</button><button type="button" data-scroll="1" aria-label="Scroll {{ row.title }} forward">{% icon "chevron-right" 18 %}</button></div></div>
+  <div class="sh-row" data-scroll-track tabindex="0" role="group" aria-label="{{ row.title }}">{% for product in row.products %}{% include "includes/market_card.html" with compact=1 lazy=1 %}{% endfor %}</div>{% endif %}
+</section>{% endif %}

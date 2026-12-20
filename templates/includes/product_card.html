@@ -1,0 +1,24 @@
+{# The homepage product card: New Arrivals, Offers and More Products (first batch and Load more). Photo, message and wishlist buttons, name, price, size list and Add to Cart. Needs css/store.css and market.js. #}
+{% load market %}{% with options=product.card_options stock=product.stock %}<article class="pcard" data-product="{{ product.pk }}">
+  <div class="pcard__photo">
+    <a href="{{ product.get_absolute_url }}" tabindex="-1" aria-hidden="true" draggable="false">{% with photo=product.primary_image %}{% if photo %}<img src="{{ photo.image|thumb:700 }}" alt="" width="700" height="700" loading="lazy" decoding="async" draggable="false">{% else %}<span class="pcard__noimg">{% icon "image" 32 %}</span>{% endif %}{% endwith %}</a>
+    {% if not stock %}<span class="pcard__flag">Sold out</span>{% elif product.discount_percent > 0 %}<span class="pcard__flag pcard__flag--offer">Offer</span>{% endif %}
+    <div class="pcard__tools">
+      <a class="pcard__chat" href="{% url 'marketplace:contact' product.slug %}" aria-label="Message us about {{ product.name }}" title="Message us about this product">{% icon "message-circle" 20 %}</a>
+      {% include "includes/wish.html" with text="" %}
+    </div>
+  </div>
+  <div class="pcard__body">
+    <h3 class="pcard__name"><a href="{{ product.get_absolute_url }}">{{ product.name }}</a></h3>
+    <p class="pcard__price">{% with r=product.price_range %}{% if r.0 != r.1 %}{{ r.0|bdt }}-{{ r.1|bdt }}{% else %}{{ product.current_price|bdt }}{% if product.discount_price %} <del><span class="sr-only">was </span>{{ product.price|bdt }}</del>{% endif %}{% endif %}{% endwith %}</p>
+    {% if product.moq > 1 %}<p class="pcard__note">Minimum order: {{ product|units }}</p>{% endif %}
+    <form class="pcard__buy" method="post" action="{% url 'cart:add' %}" data-cart="add" data-card-buy>{% csrf_token %}<input type="hidden" name="quantity" value="{{ product.moq }}">
+      <select name="variant" required aria-label="{% if product.needs_size %}Choose EU size{% else %}Choose option{% endif %}: {{ product.name }}"{% if not stock %} disabled{% endif %}>
+        {% if product.needs_size or options|length != 1 %}<option value="">{% if product.needs_size %}Choose Size{% else %}Choose Option{% endif %}</option>{% endif %}
+        {% for o in options %}<option value="{{ o.pk }}"{% if not o.ok %} disabled{% endif %}>{{ o.label }}{% if not o.stock %} (sold out){% elif not o.ok %} (only {{ o.stock }} left){% endif %}</option>{% endfor %}
+      </select>
+      <button type="submit"{% if not stock %} disabled{% endif %}>{% if stock %}Add to Cart{% else %}Sold Out{% endif %}<span class="sr-only">: {{ product.name }}</span></button>
+      <p class="buy-error" data-buy-error role="alert"></p>
+    </form>
+  </div>
+</article>{% endwith %}

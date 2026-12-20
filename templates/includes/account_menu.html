@@ -1,0 +1,18 @@
+{# Signed in: the Account & Lists dropdown. Signed out: Log In and Sign Up. The dropdown sits next to Messages. Every link is a real route that shows only the signed-in customer's own data. #}
+{% if user.is_authenticated %}<div class="mk-acct" data-acct>
+  <button type="button" class="mk-tool mk-account mk-acct__button" aria-expanded="false" aria-controls="account-menu" data-acct-button>
+    {% icon "user" 22 %}<span class="mk-tool__text">Account</span>
+    <span class="sr-only">Hello, {{ user.first_name|default:"there" }}. Account menu</span>
+  </button>
+  <div class="mk-acct__panel" id="account-menu" data-acct-panel>
+    <p class="mk-acct__who"><b>{{ user.get_full_name|default:user.label }}</b>{% if user.email and user.get_full_name %}<small>{{ user.email }}</small>{% endif %}</p>
+    <ul class="mk-acct__list">
+      <li><a href="{% url 'accounts:profile' %}" data-acct-item>{% icon "user" 18 %}My Profile</a></li>
+      <li><a href="{% url 'accounts:orders' %}" data-acct-item>{% icon "package" 18 %}My Orders</a></li>
+      <li><a href="{% url 'cart:wishlist' %}" data-acct-item>{% icon "heart" 18 %}My Wishlist</a></li>
+      <li><a href="{% url 'core:help' %}" data-acct-item>{% icon "circle-help" 18 %}Help Center</a></li>
+      <li class="mk-acct__sep"><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit" data-acct-item>{% icon "log-out" 18 %}Logout</button></form></li>
+    </ul>
+  </div>
+</div>
+{% else %}<div class="mk-auth">{% include "includes/auth_links.html" with kind="mk-auth" %}</div>{% endif %}

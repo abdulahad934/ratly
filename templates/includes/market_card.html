@@ -14,9 +14,11 @@
   </div>
   <div class="mk-card__body">
     {% if compact and product.review_count %}<p class="mk-card__rating"><span aria-hidden="true">{% icon "star" 13 %}</span><b>{{ product.review_average|floatformat:1 }}</b><span>({{ product.review_count }})</span><span class="sr-only">out of 5, {{ product.review_count }} review{{ product.review_count|pluralize }}</span></p>{% endif %}
+    {% if product.brand %}<p class="mk-card__brand">{{ product.brand.name }}</p>{% endif %}
     <h3 class="mk-card__name"><a href="{{ product.get_absolute_url }}">{{ product.name }}</a></h3>
     <p class="mk-card__price">{% with r=product.price_range %}{% if r.0 != r.1 %}{{ r.0|bdt }}-{{ r.1|bdt }}{% else %}{{ product.current_price|bdt }}{% if product.discount_price %} <del><span class="sr-only">was </span>{{ product.price|bdt }}</del>{% endif %}{% endif %}{% endwith %}</p>
     {% if compact %}
+    {% if product.needs_size and product.size_range %}<p class="mk-card__moq">EU {{ product.size_range }}{% with colors=product.colors %}{% if colors|length > 1 %} · {{ colors|length }} colours{% endif %}{% endwith %}</p>{% endif %}
     {% if not product.stock %}<p class="mk-card__stock mk-card__stock--out">Out of stock</p>{% elif product.stock <= 5 %}<p class="mk-card__stock mk-card__stock--low">Only {{ product.stock }} left</p>{% endif %}
     {% if product.moq > 1 %}<p class="mk-card__moq">Minimum order: {{ product|units }}</p>{% endif %}
     {% else %}
@@ -27,7 +29,7 @@
     {% if not compact %}<p class="mk-card__meta"><span class="mk-store">{% icon "store" 14 %}{{ BRAND.name }}</span><span title="Ships from {{ product.origin_name }}">{% icon "map-pin" 13 %}{{ product.origin_name }}</span></p>
     {% if product.buyer_protection %}<p class="mk-card__protect">{% icon "shield" 13 %}Buyer protection</p>{% endif %}{% endif %}
     <div class="mk-card__actions">
-      {% with only=product.single_variant %}{% if only and only.stock >= product.moq %}
+      {% with only=product.single_variant %}{% if only and only.stock >= product.moq and not product.needs_size %}
       <form method="post" action="{% url 'cart:add' %}" data-cart="add">{% csrf_token %}<input type="hidden" name="variant" value="{{ only.pk }}"><input type="hidden" name="quantity" value="{{ product.moq }}"><button class="mk-card__cart" aria-label="Add {{ product|units }} of {{ product.name }} to cart">{% icon "shopping-cart" 15 %}Add to cart</button></form>
       {% else %}
       <button class="mk-card__cart" type="button" data-quick="{% url 'catalog:quick_view' product.slug %}" data-href="{{ product.get_absolute_url }}" aria-label="{% if product.stock %}Choose options and add {{ product.name }} to cart{% else %}View {{ product.name }}{% endif %}">{% if product.stock %}{% icon "shopping-cart" 15 %}Add to cart{% else %}View{% endif %}</button>

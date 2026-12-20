@@ -1,0 +1,12 @@
+{# Google and Facebook on Log In and Sign Up. Without credentials a provider shows a clear unavailable state, never a dead link. #}
+<div class="signin__social">
+  {% if GOOGLE_READY %}{% include "includes/google_button.html" with mode="customer" label="Continue with Google" %}
+  {% else %}<span class="gsi is-off" role="img" aria-label="Google sign-in is not available yet"><span class="gsi__icon">{% include "accounts/_google_mark.svg" %}</span><span>Continue with Google</span></span>{% endif %}
+  {% if FACEBOOK_READY %}<form method="post" action="{% url 'accounts:social_start' 'facebook' %}" class="fb-form">{% csrf_token %}<input type="hidden" name="mode" value="customer"><input type="hidden" name="next" value="{{ next }}"><button class="fb-button">{% include "accounts/_facebook_mark.svg" %}<span>Continue with Facebook</span></button></form>
+  {% else %}<span class="gsi is-off" role="img" aria-label="Facebook sign-in is not available yet"><span class="gsi__icon">{% include "accounts/_facebook_mark.svg" %}</span><span>Continue with Facebook</span></span>{% endif %}
+</div>
+{% if not GOOGLE_READY and not FACEBOOK_READY %}<p class="signin__note">Google and Facebook sign-in are not available yet. Please use your email and password.</p>
+{% elif not GOOGLE_READY %}<p class="signin__note">Google sign-in is not available yet.</p>
+{% elif not FACEBOOK_READY %}<p class="signin__note">Facebook sign-in is not available yet.</p>
+{% else %}<p class="signin__note">New to {{ BRAND.name }}? Google or Facebook creates your account. <a href="{% url 'accounts:data_deletion' %}">What we keep</a></p>{% endif %}
+{% if one_tap %}<form method="post" action="{% url 'accounts:google_one_tap' %}" data-one-tap data-client="{{ one_tap.client_id }}" data-nonce="{{ one_tap.nonce }}" hidden>{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="credential"></form><script src="{% static 'js/one-tap.js' %}" defer></script>{% endif %}

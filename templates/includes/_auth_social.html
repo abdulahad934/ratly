@@ -1,0 +1,10 @@
+{# The same Google and Facebook sign-in as the full pages (google.py, social.py). js/auth-popup.js fills next and popup_back. #}
+<p class="auth-pop__or"><span>or</span></p>
+<div class="auth-pop__social">
+  {% if GOOGLE_READY %}<form method="post" action="{% url 'accounts:google_start' %}" data-google data-auth-provider>{% csrf_token %}<input type="hidden" name="mode" value="customer"><input type="hidden" name="next"><input type="hidden" name="popup_back"><button class="gsi"><span class="gsi__icon" aria-hidden="true">{% include "accounts/_google_mark.svg" %}</span><span class="gsi__text" data-busy-text="Opening Google…">Continue with Google</span><span class="gsi__spin" aria-hidden="true"></span></button></form>
+  {% else %}<button type="button" class="gsi" disabled><span class="gsi__icon" aria-hidden="true">{% include "accounts/_google_mark.svg" %}</span><span>Continue with Google</span></button>{% endif %}
+  {% if FACEBOOK_READY %}<form method="post" action="{% url 'accounts:social_start' 'facebook' %}" data-auth-provider>{% csrf_token %}<input type="hidden" name="mode" value="customer"><input type="hidden" name="next"><input type="hidden" name="popup_back"><button class="gsi"><span class="gsi__icon" aria-hidden="true">{% include "accounts/_facebook_mark.svg" %}</span><span>Continue with Facebook</span></button></form>
+  {% else %}<button type="button" class="gsi" disabled><span class="gsi__icon" aria-hidden="true">{% include "accounts/_facebook_mark.svg" %}</span><span>Continue with Facebook</span></button>{% endif %}
+</div>
+{% if not GOOGLE_READY or not FACEBOOK_READY %}<p class="auth-pop__off">{% if not GOOGLE_READY and not FACEBOOK_READY %}Google and Facebook are{% elif not GOOGLE_READY %}Google is{% else %}Facebook is{% endif %} not available right now.</p>{% endif %}
+{% if agree and GOOGLE_READY or agree and FACEBOOK_READY %}<p class="auth-pop__hint auth-pop__hint--center">By continuing, you agree to the <a href="{% url 'core:terms' %}" target="_blank">Terms of Use</a> and <a href="{% url 'core:privacy' %}" target="_blank">Privacy Policy</a>.</p>{% endif %}

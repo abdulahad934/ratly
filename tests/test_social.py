@@ -47,8 +47,8 @@ class FacebookFlowTests(TestCase):
         start = reverse("accounts:social_start", args=["facebook"])
         login = self.client.get(reverse("accounts:login"))
         self.assertContains(login, f'action="{start}"')
-        self.assertContains(login, 'aria-label="Sign in with Facebook"')
-        self.assertContains(self.client.get(reverse("accounts:register")), "Sign up with Facebook")
+        self.assertContains(login, "Continue with Facebook")
+        self.assertContains(self.client.get(reverse("accounts:register")), f'action="{start}"')
         with self.settings(FACEBOOK_OAUTH={"client_id": "", "client_secret": ""}):
             login = self.client.get(reverse("accounts:login"))
             self.assertNotContains(login, f'action="{start}"')

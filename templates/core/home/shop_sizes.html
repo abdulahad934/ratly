@@ -1,0 +1,5 @@
+{% if shop_sizes %}<section class="st-sizes mk-wrap" aria-labelledby="sh-sizes-title"><div class="st-sizes__box">
+  <h2 id="sh-sizes-title">Shop by Size</h2>
+  <div class="st-sizes__pick"><span class="st-sizes__eu" aria-hidden="true">EU</span><ul>{% for s in shop_sizes %}<li><a href="{% url 'catalog:category' 'footwear' %}?size={{ s.pk }}" aria-label="EU size {{ s.name }}">{{ s.name }}</a></li>{% endfor %}</ul></div>
+  <a class="st-sizes__guide" href="{% url 'core:size_guide' %}">Size Guide</a>
+</div></section>{% endif %}

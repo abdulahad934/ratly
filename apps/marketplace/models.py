@@ -113,7 +113,7 @@ class Conversation(models.Model):
 
     def snapshot(self, buyer, product):
         """Copy the buyer's and the product's details into the conversation."""
-        self.buyer_name = (buyer.get_full_name() or buyer.email)[:150]
+        self.buyer_name = (buyer.get_full_name() or buyer.label)[:150]
         self.buyer_email = buyer.email
         if product is not None:
             photo = product.primary_image

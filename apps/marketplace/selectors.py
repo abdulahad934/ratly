@@ -1,13 +1,15 @@
 """Product queries for the marketplace pages."""
 from django.core.paginator import Paginator
-from django.db.models import F, OuterRef, Q, Subquery, Sum
+from django.db.models import Case, F, OuterRef, Q, Subquery, Sum, Value, When
 from django.db.models.functions import Coalesce
 
 from apps.catalog.models import Product
 
-GRID_PAGE = 24  # divides evenly into 6, 4, 3 and 2 columns
+GRID_PAGE = 4  # More Products: one row on a computer, two on a phone, for every press of Load more
 DEALS_SIZE = 12
 NEWEST_FIRST = ("-is_featured", "-created_at", "-id")  # -id last, so pages never overlap or skip
+# New Arrivals and Offers: newly published products first, then the ones given a position in the dashboard.
+SLIDER_ORDER = (F("slider_order").asc(nulls_first=True), "-created_at", "-id")
 
 
 def with_sold(products):
@@ -53,29 +55,51 @@ def has_gadgets():
 
 def deals_query():
     """Published products with a genuine sale price (lower than the normal price)."""
-    return Product.objects.visible().on_sale().filter(discount_price__lt=F("price")).order_by(*NEWEST_FIRST)
+    return Product.objects.visible().on_sale().filter(discount_price__lt=F("price")).order_by(*SLIDER_ORDER)
+
+
+def new_query():
+    return Product.objects.visible().footwear().filter(is_new_arrival=True).order_by(*SLIDER_ORDER)
+
+
+def in_sliders(sections):
+    """The products the New Arrivals and Offers sliders show."""
+    ids = set()
+    if "shop_new" in sections:
+        ids.update(new_query().values_list("pk", flat=True)[:SHOE_ROW_SIZE])
+    if "shop_deals" in sections:
+        ids.update(deals_query().values_list("pk", flat=True)[:DEALS_SIZE])
+    return ids
+
+
+def shop_sizes():
+    """EU sizes of the published footwear that are in stock now (numbers only), smallest first."""
+    from apps.catalog.models import ProductVariant, Size
+    stocked = ProductVariant.objects.filter(product__in=Product.objects.visible().footwear().order_by().values("pk"),
+                                            inventory__quantity__gt=0, size__isnull=False)
+    sizes = [s for s in Size.objects.filter(pk__in=stocked.order_by().values("size")) if s.name.replace(".", "", 1).isdecimal()]
+    return sorted(sizes, key=lambda s: float(s.name))
 
 
 def deals():
     return list(deals_query().for_cards()[:DEALS_SIZE])
 
 
-def grid_page(number, skip_deals=None):
-    """The homepage catalogue: every published product, featured first, then the newest, a page at a time.
-
-    While the Deals section is on, the products it shows are left out here, so no card appears twice.
-    """
-    if skip_deals is None:
-        from apps.core.site import site
-        skip_deals = "shop_deals" in site()["HOME_SECTIONS"]
-    products = Product.objects.visible().for_cards().order_by(*NEWEST_FIRST)
-    if skip_deals:
-        products = products.exclude(pk__in=list(deals_query().values_list("pk", flat=True)[:DEALS_SIZE]))
+def grid_page(number):
+    """More Products: every published product once, a page at a time. The ones that are not in the sliders above
+    come first (featured, then the newest), and the rest of the catalogue follows."""
+    from apps.core.site import site
+    above = in_sliders(site()["HOME_SECTIONS"])
+    products = Product.objects.visible().for_cards().annotate(
+        above=Case(When(pk__in=above, then=Value(1)), default=Value(0))).order_by("above", *NEWEST_FIRST)
     return Paginator(products, GRID_PAGE).get_page(number)
 
 
 # Shortcut strip: collections and departments are shown only when they have published products.
 SHORTCUT_DEPARTMENTS = [
+    ("men", "Men", "footprints"),
+    ("women", "Women", "footprints"),
+    ("kids", "Kids", "footprints"),
     ("mobile-phones-accessories", "Mobile Accessories", "smartphone"),
     ("smart-home-devices", "Smart Home", "house"),
     ("wireless-earbuds-headphones", "Audio", "headphones"),
@@ -97,7 +121,7 @@ def shortcuts(store):
     if visible.filter(is_new_arrival=True).exists():
         items.append({"title": "New Arrivals", "note": "Just landed", "url": reverse("catalog:new"), "icon": "sparkles"})
     if deals_query().exists():
-        items.append({"title": "Deals", "note": "Real price drops", "url": reverse("catalog:sale"), "icon": "badge-percent"})
+        items.append({"title": "Offers", "note": "Reduced prices", "url": reverse("catalog:sale"), "icon": "badge-percent"})
     stocked = set()
     for own, parent in visible.values_list("category__slug", "category__parent__slug").distinct():
         stocked.update(filter(None, (own, parent)))
@@ -175,3 +199,71 @@ def home_rows(on):
             if products:
                 rows[key] = {"key": key, "title": title, "url": url, "products": products}
     return rows
+
+
+# ---------- The footwear homepage ----------
+SHOE_ROWS = {  # section: (title, department or None, style families)
+    "shop_men": ("Men's Collection", "men", []),
+    "shop_women": ("Women's Collection", "women", []),
+    "shop_sandals": ("Sandals", None, ["sandals"]),
+    "shop_sneakers": ("Sneakers & Sports Shoes", None, ["sneakers"]),
+    "shop_formal": ("Formal Shoes", None, ["formal"]),
+}
+SHOE_ROW_SIZE = 12
+LEAD_CARDS = 4  # a row of up to four products gets a photo panel beside them, so it is always full
+
+
+def shoe_row(key, title, url, products):
+    products = list(products[:SHOE_ROW_SIZE])
+    if not products:
+        return None
+    row = {"key": key, "title": title, "url": url, "products": products, "count": len(products)}
+    if len(products) <= LEAD_CARDS:
+        # The photo of the last shoe shown, so the panel does not repeat the card right beside it.
+        row["lead"] = next((p for p in reversed(row["products"]) if p.gallery), None)
+    return row
+
+
+def recommended(request, products):
+    """Like what this visitor opened last: the same department and style first. Otherwise the featured products."""
+    seen = recently_viewed(request)
+    if seen:
+        near = Q()
+        for p in seen[:3]:
+            near |= Q(category=p.category_id)
+            main = Q(category=p.main_category.pk) | Q(category__parent=p.main_category.pk)
+            near |= main & Q(category__style=p.category.style) if p.category.style else main
+        found = list(products.filter(near).exclude(pk__in=[p.pk for p in seen])[:SHOE_ROW_SIZE])
+        if found:
+            return "Recommended for you", found
+    return "Featured footwear", list(products.filter(is_featured=True)[:SHOE_ROW_SIZE])
+
+
+def shoe_rows(request, on):
+    """{section key: row}: every row is a real query, and a row with nothing in it is left out of the page."""
+    from django.urls import reverse
+    from apps.catalog.views import with_popularity
+    base = with_sold(Product.objects.visible().footwear().for_cards())
+    newest = base.order_by("-created_at", "-id")
+    popular = with_popularity(base).order_by("-popularity", "-is_featured", "-created_at", "-id")
+    every = reverse("catalog:category", args=["footwear"])
+    rows = {}
+    if "shop_new" in on:
+        rows["shop_new"] = shoe_row("shop_new", "New Arrivals", reverse("catalog:new"),
+                                    base.filter(is_new_arrival=True).order_by(*SLIDER_ORDER))
+    if "shop_best" in on:
+        rows["shop_best"] = shoe_row("shop_best", "Best Sellers", reverse("catalog:best"),
+                                     base.filter(sold__gt=0).order_by("-sold", "-id"))
+    for key, (title, department, styles) in SHOE_ROWS.items():
+        if key not in on:
+            continue
+        found = in_departments(popular, [department]) if department else popular.filter(category__style__in=styles)
+        url = reverse("catalog:category", args=[department]) if department else f"{every}?style={styles[0]}"
+        rows[key] = shoe_row(key, title, url, found)
+    if "shop_trending" in on:
+        rows["shop_trending"] = shoe_row("shop_trending", "Trending", reverse("catalog:popular"),
+                                         popular.filter(popularity__gt=0))
+    if "shop_recommended" in on:
+        title, found = recommended(request, newest)
+        rows["shop_recommended"] = shoe_row("shop_recommended", title, every, found)
+    return {key: row for key, row in rows.items() if row}

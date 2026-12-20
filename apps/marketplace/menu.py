@@ -3,16 +3,15 @@
 A category without its own photo shows a photo of one of its real products, or failing that an icon.
 """
 from django.core.cache import cache
-from django.db.models import Count
-from django.db.models.signals import post_delete, post_save
+from django.db.models import Count, F
+from django.db.models.signals import m2m_changed, post_delete, post_save
 
-CACHE_KEY = "market:category-tree:v4"
-FOR_YOU = 16
+CACHE_KEY = "market:category-tree:v6"
+FOR_YOU = 24
 
-# "Recommended categories" on the homepage: one row of main categories with a picture, in the Order set in
-# Dashboard > Categories. The owner can narrow it to chosen ones by ticking Trending on main categories
-# (subcategory ticks are left over from the earlier shop and are ignored here). Names below are the circle
-# labels; any other category uses its Menu label.
+# "Shop by Category" on the homepage: every subcategory that has products and a picture (the main category itself
+# when it has no subcategories), in the Order set in Dashboard > Categories. The owner can narrow it to chosen ones
+# by ticking Trending. Names below are the labels of main categories; any other uses its Menu label.
 CIRCLE_NAMES = {
     "footwear": "Shoes & Footwear",
     "accessories": "Bags & Travel",
@@ -75,9 +74,9 @@ def icon_for(name):
 
 
 def _photo_by_category():
-    """{category id: a product image} using each category's newest featured product that has a photo."""
+    """{category id: a product photo} using each category's newest featured product that has a photo."""
+    from django.db.models.fields.files import ImageFieldFile
     from apps.catalog.models import Product, ProductImage
-    from apps.core.templatetags.store import thumb
     visible = Product.objects.visible().values("pk")
     found = {}
     rows = (ProductImage.objects.filter(product__in=visible, order__lt=1000)
@@ -86,43 +85,99 @@ def _photo_by_category():
     for category_id, image in rows.iterator():
         if category_id not in found:
             found[category_id] = image
-    from django.db.models.fields.files import ImageFieldFile
     field = ProductImage._meta.get_field("image")
-    return {pk: thumb(ImageFieldFile(None, field, name), 200) for pk, name in found.items()}
+    return {pk: ImageFieldFile(None, field, name) for pk, name in found.items()}
+
+
+STYLE_LINKS = (("sandals", "Sandals"), ("sneakers", "Sneakers"), ("formal", "Formal"))
+
+
+def style_tiles(used):
+    """Shop by Category tiles for the big style families in stock, each with the photo of one of its products
+    (one that no other tile shows, when there is one)."""
+    from django.urls import reverse
+    from apps.catalog.models import Product
+    from apps.core.templatetags.store import thumb
+    shop, tiles = reverse("catalog:category", args=["footwear"]), []
+    for style, name in STYLE_LINKS:
+        products = Product.objects.visible().footwear().filter(category__style=style).prefetch_related("images")
+        photos = [p.primary_image.image for p in products[:12] if p.primary_image]
+        if photos:
+            photo = next((p for p in photos if p.name not in used), photos[0])
+            used.add(photo.name)
+            tiles.append({"name": name, "url": f"{shop}?style={style}", "tile": thumb(photo, 700)})
+    return tiles
+
+
+def quick_links(has_footwear):
+    """The compact bar after the departments: big style families, then new arrivals and offers. Only what has stock."""
+    from django.urls import reverse
+    from apps.catalog.models import Product
+    visible = Product.objects.visible()
+    links = []
+    if has_footwear:
+        used = set(visible.footwear().order_by().values_list("category__style", flat=True).distinct())
+        shop = reverse("catalog:category", args=["footwear"])
+        for style, name in STYLE_LINKS:
+            if style in used:
+                links.append({"name": name, "url": f"{shop}?style={style}"})
+    if visible.filter(is_new_arrival=True).exists():
+        links.append({"name": "New Arrivals", "url": reverse("catalog:new")})
+    return links
 
 
 def build():
-    from apps.catalog.models import Category, Product
+    """Only what customers can buy: departments and subcategories without a published product are left out."""
+    from apps.catalog.models import Category, Collection, Product
     from apps.core.templatetags.store import thumb
     photos = _photo_by_category()
     visible = Product.objects.visible()
-    counts = dict(visible.values_list("category").annotate(n=Count("pk")).values_list("category", "n"))
+    counts = dict(visible.order_by().values_list("category").annotate(n=Count("pk")).values_list("category", "n"))
     tops = list(Category.objects.filter(parent=None, is_active=True).prefetch_related("children"))
-    tree, picked = [], []
+    tree, picked, all_subs, departments, used = [], [], [], [], set()
     for top in tops:
         url = top.get_absolute_url()
         children = []
         for child in top.children.all():
-            if not child.is_active:
+            if not child.is_active or not counts.get(child.pk):
                 continue
-            image = thumb(child.image, 200) if child.image else photos.get(child.pk, "")
-            entry = {"name": child.name, "url": f"{url}?sub={child.slug}", "image": image,
-                     "icon": icon_for(child.name), "count": counts.get(child.pk, 0), "group": child.group}
+            source = child.image or photos.get(child.pk)
+            entry = {"name": child.name, "url": f"{url}?sub={child.slug}", "image": thumb(source, 200) if source else "",
+                     "tile": thumb(source, 400) if source else "", "department": top.label if top.needs_size else "",
+                     "icon": "footprints" if top.needs_size else icon_for(child.name),
+                     "count": counts[child.pk], "group": child.group}
             children.append(entry)
+            if entry["image"]:
+                all_subs.append(entry)
+                if child.is_trending:
+                    picked.append(entry)
         own = counts.get(top.pk, 0) + sum(c["count"] for c in children)
-        image = thumb(top.image, 200) if top.image else (
-            photos.get(top.pk) or next((c["image"] for c in children if c["image"]), ""))
+        if not own:
+            continue
+        source = top.image or photos.get(top.pk) or next(
+            (photos[c.pk] for c in top.children.all() if c.is_active and c.pk in photos), None)
         groups = {}  # the "menu heading" of each subcategory, in menu order
         for child in children:
             groups.setdefault(child["group"], []).append(child)
-        tree.append({"pk": top.pk, "slug": top.slug, "name": top.name, "label": top.label,
-                     "url": url, "icon": icon_for(top.name),
-                     "image": image, "count": own, "children": children,
-                     "groups": [{"heading": h, "items": items} for h, items in groups.items()]})
-        if top.is_trending:
-            picked.append(tree[-1])
-    circles = [{**t, "name": CIRCLE_NAMES.get(t["slug"], t["label"])} for t in (picked or tree) if t["image"]]
-    return {"tree": tree, "for_you": circles[:FOR_YOU]}
+        entry = {"pk": top.pk, "slug": top.slug, "name": top.name, "label": top.label, "url": url,
+                 "icon": "footprints" if top.needs_size else icon_for(top.name), "footwear": top.needs_size,
+                 "image": thumb(source, 200) if source else "", "tile": thumb(source, 400) if source else "",
+                 "photo": thumb(source, 1000) if source else "", "count": own, "children": children, "department": "",
+                 "groups": [{"heading": h, "items": items} for h, items in groups.items()]}
+        tree.append(entry)
+        if source and top.needs_size:
+            used.add(source.name)
+            departments.append({"name": top.label, "url": url, "tile": thumb(source, 700)})
+        if source and (top.is_trending or not children):
+            circle = {**entry, "name": CIRCLE_NAMES.get(top.slug, top.label)}
+            (picked if top.is_trending else all_subs).append(circle)
+    collections = [{"name": c.name, "url": c.get_absolute_url()} for c in Collection.objects.all()
+                   if c.visible_products().exists()]
+    # Shop by Category on the homepage: the owner's own choice (Trending), otherwise departments and big styles.
+    tiles = picked or (departments + style_tiles(used) if departments else all_subs)
+    return {"tree": tree, "tiles": tiles[:FOR_YOU], "for_you": (picked or all_subs)[:FOR_YOU], "collections": collections,
+            "links": quick_links(any(t["footwear"] for t in tree)),
+            "offers": visible.on_sale().filter(discount_price__lt=F("price")).exists()}
 
 
 def category_menu():
@@ -138,8 +193,10 @@ def clear(**kwargs):
 
 
 def connect():
-    from apps.catalog.models import Category, Product, ProductImage
-    for model in (Category, Product, ProductImage):
+    from apps.catalog.models import Category, Collection, Product, ProductImage
+    for model in (Collection.products.through, Collection.categories.through):
+        m2m_changed.connect(clear, sender=model, dispatch_uid=f"market-menu-m2m-{model.__name__}")
+    for model in (Category, Collection, Product, ProductImage):
         post_save.connect(clear, sender=model, dispatch_uid=f"market-menu-save-{model.__name__}")
         post_delete.connect(clear, sender=model, dispatch_uid=f"market-menu-delete-{model.__name__}")
 

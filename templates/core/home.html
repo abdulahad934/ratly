@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{% if BRAND.seo_title %}{{ BRAND.seo_title }}{% else %}{{ BRAND.name }} | {{ BRAND.slogan }}{% endif %}{% endblock %}
 {% block description %}{{ BRAND.seo_description|default:BRAND.description }}{% endblock %}
+{% block assets %}{% if hero_slides %}<link rel="preload" href="{% static 'fonts/campaign-serif.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'css/hero-slider.css' %}">
+  <script src="{% static 'js/hero-slider.js' %}" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <div class="home">
-{% with first=hero_slides.0 %}{% if "hero" in HOME_SECTIONS and slides %}{% elif first and first.text_tone != "none" %}{% else %}<h1 class="sr-only">{{ BRAND.name }}{% if BRAND.slogan %}: {{ BRAND.slogan }}{% endif %}</h1>{% endif %}{% endwith %}
-{% include "core/home/market_notice.html" %}
-{% for key in HOME_SECTIONS %}{% with "core/home/"|add:key|add:".html" as section %}{% include section %}{% endwith %}
+{% if "hero" in HOME_SECTIONS and slides %}{% else %}<h1 class="sr-only">{{ BRAND.name }}{% if BRAND.slogan %}: {{ BRAND.slogan }}{% endif %}</h1>{% endif %}
+{% for key in HOME_SECTIONS %}{% with "core/home/"|add:key|add:".html" as section %}{% include section %}{% endwith %}{% if forloop.first %}{% include "core/home/market_notice.html" %}{% endif %}
 {% endfor %}
 </div>
 {% endblock %}

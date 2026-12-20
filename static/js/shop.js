@@ -39,8 +39,47 @@
     if (!bag.open) { closeDialogs(); bag.showModal(); }
   }
 
+  /* Missing or sold-out size: the message shows in the form itself, next to the button that was pressed. */
+  function buyError(form, text = "") {
+    let box = $("[data-buy-error]", form);
+    if (!box) {
+      if (!text) return;
+      box = document.createElement("p");
+      box.className = "buy-error";
+      box.dataset.buyError = "";
+      box.setAttribute("role", "alert");
+      form.append(box);
+    }
+    box.textContent = text;
+    const list = form.elements.variant;
+    if (list && list.tagName === "SELECT") list.toggleAttribute("aria-invalid", Boolean(text));
+  }
+  // Our own message replaces the browser's bubble (market.js does the same for cards loaded later).
+  $$("[data-card-buy]").forEach((form) => { form.noValidate = true; });
+  document.addEventListener("change", (e) => {
+    const form = e.target.closest('form[data-cart="add"]');
+    if (form) buyError(form);
+  });
+
+  /* One press adds once: the same press sent again after a lost connection carries the same token, and the server does
+     not add it twice. A guest who comes Back from Log In and presses the same size again also reuses the token (kept in
+     this tab), so the item is not doubled; the cart page changes the quantity. Signed in, every press is a new one. */
+  const guestAdds = {
+    get(key) { try { return sessionStorage.getItem("add:" + key); } catch { return null; } },
+    set(key, token) { try { token ? sessionStorage.setItem("add:" + key, token) : sessionStorage.removeItem("add:" + key); } catch { /* private mode */ } },
+  };
+  function addToken(form) {
+    const key = `${form.elements.variant.value}:${form.elements.quantity.value}`;
+    if (form.dataset.addKey !== key) {
+      form.dataset.addKey = key;
+      form.dataset.addToken = guestAdds.get(key) || Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    return form.dataset.addToken;
+  }
+
   async function post(form, submitter) {
     const data = new FormData(form);
+    if (form.dataset.cart === "add") data.set("add_token", addToken(form));
     if (submitter && submitter.name) data.set(submitter.name, submitter.value);
     const response = await fetch(form.action, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } });
     if (!response.ok) throw new Error("Request failed");
@@ -89,8 +128,18 @@
     if (form.dataset.confirm && !confirm(form.dataset.confirm)) { e.preventDefault(); return; }
     if (!form.matches("[data-cart], [data-wish]")) return;
     e.preventDefault();
+    if (form.matches("[data-card-buy]") && !form.elements.variant.value) {
+      const list = form.elements.variant;
+      buyError(form, /size/i.test(list.getAttribute("aria-label")) ? "Please choose a size first." : "Please choose an option first.");
+      list.focus();
+      return;
+    }
     if (form.matches("[data-buy]") && !form.elements.variant.value) {
-      toast("Please choose all the options first.", true);
+      const open = $$("fieldset.pick", form).find((set) => !$("input:checked", set));
+      const group = open && $("input[data-group]", open);
+      buyError(form, group ? `Please choose a ${group.dataset.group.toLowerCase()} first.` : "Please choose an available option.");
+      if (open) open.after($("[data-buy-error]", form));  // right under the choice that is missing
+      if (group) (($("input:not(:disabled)", open)) || group).focus();
       return;
     }
     // Buy now: a normal form post (with buy_now), so the server adds the item and opens checkout.
@@ -116,6 +165,22 @@
         return;
       }
       setCount("cart", result.count);
+      if (result.redirect) {  // guest: saved on the server; now Log In, in the popup or (without one) on its page
+        guestAdds.set(form.dataset.addKey, form.dataset.addToken);
+        if ($("#auth-popup")?.showModal) {
+          buyError(form);
+          if (result.message) toast(result.message);
+          const next = new URL(result.redirect, location.href).searchParams.get("next");
+          document.dispatchEvent(new CustomEvent("auth:open", { detail: { panel: "login", next, saved: true } }));
+        } else location.assign(result.redirect);
+        return;
+      }
+      if (form.dataset.cart === "add") {
+        if (!result.ok) { buyError(form, result.message); return; }
+        buyError(form);
+        guestAdds.set(form.dataset.addKey, "");
+        delete form.dataset.addKey;
+      }
       if (result.ok && form.dataset.cart === "add") {
         // Lets a section animate first (the clothes rail flies the garment into the bag).
         const added = new CustomEvent("shop:added", { bubbles: true, detail: { waits: [] } });
@@ -329,8 +394,16 @@
     const track = $(".marquee__track", news), toggle = $("[data-marquee-toggle]", news);
     const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
     // About 60 pixels a second, whatever the length of the text.
-    const pace = () => news.style.setProperty("--marquee-time", Math.max(16, track.scrollWidth / 60) + "s");
-    const sync = () => { toggle.hidden = calmMotion.matches; };
+    // When every message fits on one line, the line stands still instead.
+    const pace = () => {
+      news.classList.add("is-still");
+      const still = track.scrollWidth <= news.clientWidth;
+      news.classList.toggle("is-still", still);
+      news.style.setProperty("--marquee-time", Math.max(16, track.scrollWidth / 60) + "s");
+      toggle.hidden = still || calmMotion.matches;
+    };
+    const sync = pace;
+    addEventListener("resize", pace);
     toggle.addEventListener("click", () => {
       const paused = news.classList.toggle("is-paused");
       toggle.setAttribute("aria-pressed", String(paused));

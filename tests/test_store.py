@@ -360,12 +360,16 @@ class CatalogueTests(StoreTestCase):
         self.assertNotContains(self.client.get("/search/?q=silk&cat=men"), "Silk Dress")
 
     def test_mega_menu_groups_hide_inactive_categories(self):
-        Category.objects.create(name="Sarees", parent=self.women, group="Ethnic wear")
-        Category.objects.create(name="Panjabi", parent=self.women, group="Ethnic wear", is_active=False)
+        sarees = Category.objects.create(name="Sarees", parent=self.women, group="Ethnic wear")
+        hidden = Category.objects.create(name="Panjabi", parent=self.women, group="Ethnic wear", is_active=False)
+        Category.objects.create(name="Shawls", parent=self.women, group="Ethnic wear")
+        for n, category in enumerate((sarees, hidden)):
+            Product.objects.create(name=f"Item {n}", sku=f"MENU-{n}", category=category, price=100)
         page = self.client.get("/")
         self.assertContains(page, "Ethnic wear")
         self.assertContains(page, "?sub=sarees")
         self.assertNotContains(page, "Panjabi")
+        self.assertNotContains(page, "Shawls")  # nothing to sell in it yet
 
     def test_review_needs_delivery_and_approval(self):
         user = User.objects.create_user("a@example.com", "x", first_name="Rima")

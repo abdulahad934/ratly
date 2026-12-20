@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block title %}Help Center | {{ BRAND.name }}{% endblock %}
+{% block content %}
+<div class="page wrap mk-help">
+  <h1 class="page-title">Help Center</h1>
+  <p class="mk-help__lead">Find answers about orders, delivery and returns, or get in touch with us.</p>
+  <ul class="mk-help__grid">
+    {% if user.is_authenticated %}
+    <li><a href="{% url 'accounts:orders' %}">{% icon "package" 22 %}<b>My orders</b><small>See your orders and their status.</small></a></li>
+    {% endif %}
+    <li><a href="{% url 'orders:track' %}">{% icon "truck" 22 %}<b>Track an order</b><small>Use your order number and mobile number.</small></a></li>
+    <li><a href="{% url 'core:delivery' %}">{% icon "package-check" 22 %}<b>Delivery</b><small>Charges, delivery times and payment.</small></a></li>
+    <li><a href="{% url 'core:returns' %}">{% icon "rotate-ccw" 22 %}<b>Returns and refunds</b><small>What to do if something is not right.</small></a></li>
+    {% if user.is_authenticated %}
+    <li><a href="{% url 'marketplace:inbox' %}">{% icon "message-circle" 22 %}<b>Messages</b><small>Your conversations with the store.</small></a></li>
+    <li><a href="{% url 'accounts:profile' %}">{% icon "user" 22 %}<b>My details</b><small>Name, email, phone and sign-in options.</small></a></li>
+    {% else %}
+    <li><a href="{% url 'accounts:password_reset' %}">{% icon "user" 22 %}<b>Can't sign in?</b><small>Reset your password by email.</small></a></li>
+    {% endif %}
+    <li><a href="{% url 'core:contact' %}">{% icon "mail" 22 %}<b>Contact us</b><small>Send us a message.</small></a></li>
+    <li><a href="{% url 'core:size_guide' %}">{% icon "ruler" 22 %}<b>Size guide</b><small>How to measure for the right size.</small></a></li>
+    <li><a href="{% url 'core:terms' %}">{% icon "file-text" 22 %}<b>Terms</b><small>The terms of buying from us.</small></a></li>
+    <li><a href="{% url 'core:privacy' %}">{% icon "shield" 22 %}<b>Privacy policy</b><small>How we look after your data.</small></a></li>
+  </ul>
+  {% if CONTACT.phone or CONTACT.email %}
+  <section class="mk-help__contact" aria-labelledby="help-contact">
+    <h2 id="help-contact">Talk to us</h2>
+    <ul>
+      {% if CONTACT.phone %}<li>{% icon "phone" 18 %}<a href="tel:{{ CONTACT.phone|cut:' '|cut:'-' }}">{{ CONTACT.phone }}</a>{% if CONTACT.hours %} <small>{{ CONTACT.hours }}</small>{% endif %}</li>{% endif %}
+      {% if CONTACT.email %}<li>{% icon "mail" 18 %}<a href="mailto:{{ CONTACT.email }}">{{ CONTACT.email }}</a></li>{% endif %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

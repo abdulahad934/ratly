@@ -11,6 +11,9 @@ How it is kept safe:
 - Staff: Google sign-in works only after a Super Admin has approved it for that staff member (AdminGoogleAccess).
   Two-step sign-in still applies. Nobody becomes staff by signing in with Google.
 - Every refusal is written to the sign-in log.
+- One Tap (Google's small account chooser) shows on Log In and Sign Up only in a browser where the customer already
+  used Google here, and not again after Logout until the browser is closed. Its ID token gets the same checks
+  (signature, issuer, audience, expiry, one-time nonce) and the same account rules. Nobody is signed in without a tap.
 """
 import io
 import logging
@@ -64,8 +67,21 @@ def client():
     return _clients[key]
 
 
-def _failure_page(mode):
-    return {"admin": "dashboard:login", "connect": "accounts:profile"}.get(mode, "accounts:login")
+def _claims():
+    """What every ID token must say: from Google, and issued for this shop. Authlib does not check the audience
+    unless it is asked to, and a token that another website received must never sign anyone in here."""
+    return {"iss": {"essential": True, "values": ["https://accounts.google.com", "accounts.google.com"]},
+            "aud": {"essential": True, "value": settings.GOOGLE_OAUTH["client_id"]}}
+
+
+def _failure_page(mode, target="", **query):
+    """Where a refused or cancelled attempt goes. Customers keep their return address (for example the cart)."""
+    if mode == "admin":
+        return reverse("dashboard:login")
+    if mode == "connect":
+        return reverse("accounts:profile")
+    query = {**query, **({"next": target} if target else {})}
+    return reverse("accounts:login") + (f"?{urlencode(query)}" if query else "")
 
 
 def _safe_next(request, target, mode):
@@ -77,14 +93,16 @@ def _safe_next(request, target, mode):
 
 def _record(request, user, email, success, detail):
     from apps.dashboard.models import LoginEvent
+    if not success:
+        request.sign_in_problem = detail.partition(": ")[2]  # popup.py turns this into a message
     LoginEvent.objects.create(user=user, email=email[:254], success=success, detail=detail[:60],
                               ip=client_ip(request) or None, user_agent=request.META.get("HTTP_USER_AGENT", "")[:200])
 
 
-def _refuse(request, mode, message, user=None, email="", detail="Google: refused"):
+def _refuse(request, mode, message, user=None, email="", detail="Google: refused", target=""):
     _record(request, user, email, False, detail)
     messages.error(request, message)
-    return redirect(_failure_page(mode))
+    return redirect(_failure_page(mode, target))
 
 
 @require_POST
@@ -93,57 +111,65 @@ def start(request):
     """The Google button posts here (with the CSRF token); we send the browser to Google's account chooser."""
     mode = request.POST.get("mode", "customer")
     mode = mode if mode in MODES else "customer"
+    target = _safe_next(request, request.POST.get("next", ""), mode)
     if not configured():
         messages.error(request, "Google sign-in is not set up yet. Please use your email and password.")
-        return redirect(_failure_page(mode))
+        return redirect(_failure_page(mode, target))
     if mode == "connect" and not request.user.is_authenticated:
         return redirect("accounts:login")
-    request.session["google_flow"] = {"mode": mode, "next": _safe_next(request, request.POST.get("next", ""), mode)}
+    request.session["google_flow"] = {"mode": mode, "next": target}
     redirect_uri = request.build_absolute_uri(reverse("accounts:google_callback"))
     try:
         return client().authorize_redirect(request, redirect_uri, prompt="select_account")
     except requests.RequestException:
         log.warning("Google sign-in: could not load Google's settings", exc_info=True)
         messages.error(request, "Google could not be reached. Please try again in a moment.")
-        return redirect(_failure_page(mode))
+        return redirect(_failure_page(mode, target))
 
 
 @ratelimit("google-callback", 20, 600)
 def callback(request):
     """Google sends the browser back here with a one-time code; Authlib swaps it for a verified ID token."""
-    flow = request.session.pop("google_flow", None) or {"mode": "customer", "next": ""}
+    flow = request.session.pop("google_flow", None)
+    if flow is None and "google_done" in request.session and request.user.is_authenticated:
+        return redirect(request.session["google_done"])  # the same callback loaded again after it already worked
+    flow = flow or {"mode": "customer", "next": ""}
     mode = flow.get("mode") if flow.get("mode") in MODES else "customer"
+    target = flow.get("next", "")
     if not configured():
-        return redirect(_failure_page(mode))
+        return redirect(_failure_page(mode, target))
     if request.GET.get("error"):
         # The person pressed "Cancel" on Google's page, or Google refused the request.
         messages.info(request, "Google sign-in was cancelled." if request.GET["error"] == "access_denied"
                       else "Google did not complete the sign-in. Please try again.")
-        return redirect(_failure_page(mode))
+        return redirect(_failure_page(mode, target))
     try:
-        token = client().authorize_access_token(request)
+        token = client().authorize_access_token(request, claims_options=_claims())
     except OAuthError as exc:
         # Includes a wrong or missing state (a forged or replayed link) and an invalid ID token.
         log.warning("Google sign-in refused: %s", exc.error)
         return _refuse(request, mode, "Google sign-in could not be completed. Please try again.",
-                       detail="Google: invalid response")
+                       detail="Google: invalid response", target=target)
     except requests.RequestException:
         log.warning("Google sign-in: Google could not be reached", exc_info=True)
         messages.error(request, "Google could not be reached. Please try again in a moment.")
-        return redirect(_failure_page(mode))
+        return redirect(_failure_page(mode, target))
     except Exception as exc:  # e.g. a bad ID token signature, wrong audience or nonce (raised by the JOSE library)
         log.warning("Google sign-in refused: %s", exc.__class__.__name__)
         return _refuse(request, mode, "Google sign-in could not be completed. Please try again.",
-                       detail="Google: invalid token")
+                       detail="Google: invalid token", target=target)
+    return _finish(request, mode, token.get("userinfo") or {}, target)
 
-    info = token.get("userinfo") or {}
+
+def _finish(request, mode, info, target):
+    """Google has proved who this is (info comes from a verified ID token): find or create the shop account."""
     sub, email = str(info.get("sub") or ""), str(info.get("email") or "").strip().lower()
     if not sub or not email:
         return _refuse(request, mode, "Google did not share an email address, so we cannot sign you in.",
-                       detail="Google: no email")
+                       detail="Google: no email", target=target)
     if info.get("email_verified") is not True:
         return _refuse(request, mode, "This Google account's email address is not verified by Google.",
-                       email=email, detail="Google: email not verified")
+                       email=email, detail="Google: email not verified", target=target)
 
     if mode == "connect":
         return _connect(request, sub, email, info)
@@ -152,13 +178,13 @@ def callback(request):
     user = link.user if link else User.objects.filter(email__iexact=email).first()
     if user is not None and not user.is_active:
         return _refuse(request, mode, "This account is blocked. Please contact the shop.", user, email,
-                       "Google: blocked account")
+                       "Google: blocked account", target)
     if user is not None and user.is_staff:
         if mode != "admin":
             # Customer sign-in never opens a staff account: staff use the staff sign-in page.
             return _refuse(request, mode, "Staff accounts cannot use customer Google sign-in. Please use Staff "
-                                          "sign in.", user, email, "Google: staff on customer page")
-        return _staff_sign_in(request, mode, user, link, sub, email, info, flow.get("next", ""))
+                                          "sign in.", user, email, "Google: staff on customer page", target)
+        return _staff_sign_in(request, mode, user, link, sub, email, info, target)
     if mode == "admin":
         what = "is a customer account" if user else "is not a staff account"
         return _refuse(request, mode, f"This Google account ({email}) {what}, so it cannot open the admin panel. "
@@ -167,7 +193,7 @@ def callback(request):
         user = _create_customer(sub, email, info)
         if user is None:
             messages.error(request, "Your account could not be created. Please try again.")
-            return redirect("accounts:login")
+            return redirect(_failure_page(mode, target))
         messages.success(request, "Welcome. Your account is ready.")
     elif link is None:
         # An existing email/password account: we never link it silently (someone may have registered that email
@@ -175,9 +201,56 @@ def callback(request):
         _record(request, user, email, False, "Google: account exists")
         messages.error(request, f"An account for {email} already exists. Sign in with your password, then use "
                                 "\"Connect Google\" under My details to use Google next time.")
-        return redirect(reverse("accounts:login") + "?" + urlencode({"email": email}))
+        return redirect(_failure_page(mode, target, email=email))
     _touch(user, sub, email, info)
-    return _sign_in(request, user, flow.get("next", "") or reverse("accounts:dashboard"))
+    target = target or reverse("accounts:dashboard")
+    response = _sign_in(request, user, target)
+    request.session["google_done"] = target
+    response.set_cookie(RETURNING, "1", max_age=180 * 24 * 3600, httponly=True, samesite="Lax",
+                        secure=settings.SESSION_COOKIE_SECURE)
+    response.delete_cookie(PAUSED)
+    return response
+
+
+# ---------- One Tap ----------
+
+RETURNING, PAUSED = "g_returning", "g_paused"  # cookies: used Google here before; logged out in this browser session
+
+
+def one_tap(request):
+    """What the Log In and Sign Up templates need to show Google's account chooser, or None when it should not show."""
+    if (not configured() or request.user.is_authenticated or not request.COOKIES.get(RETURNING)
+            or request.COOKIES.get(PAUSED)):
+        return None
+    request.allow_google_script = True  # lets this page's security headers admit Google's script
+    nonce = request.session.setdefault("google_tap_nonce", secrets.token_urlsafe(24))
+    return {"client_id": settings.GOOGLE_OAUTH["client_id"], "nonce": nonce}
+
+
+@require_POST
+@ratelimit("google-one-tap", 20, 600)
+def one_tap_sign_in(request):
+    """One Tap's ID token arrives from our own page (with the CSRF token) and is verified here, on the server."""
+    target = _safe_next(request, request.POST.get("next", ""), "customer")
+    nonce = request.session.pop("google_tap_nonce", "")  # works once
+    if request.user.is_authenticated:
+        return redirect(target or "accounts:dashboard")  # already signed in by the first of two requests
+    if not configured():
+        return redirect(_failure_page("customer", target))
+    try:
+        if not nonce:
+            raise ValueError("no nonce")
+        info = client().parse_id_token({"id_token": request.POST.get("credential", "")[:8000]}, nonce,
+                                       claims_options=_claims())
+    except requests.RequestException:
+        log.warning("Google One Tap: Google could not be reached", exc_info=True)
+        messages.error(request, "Google could not be reached. Please try again in a moment.")
+        return redirect(_failure_page("customer", target))
+    except Exception as exc:  # a forged, expired or replayed token
+        log.warning("Google One Tap refused: %s", exc.__class__.__name__)
+        return _refuse(request, "customer", "Google sign-in could not be completed. Please try again.",
+                       detail="Google: invalid token", target=target)
+    return _finish(request, "customer", info, target)
 
 
 def _staff_sign_in(request, mode, user, link, sub, email, info, target):
@@ -219,8 +292,9 @@ def _create_customer(sub, email, info):
                                             last_name=str(info.get("family_name", ""))[:150])  # no password
             CustomerProfile.objects.create(user=user)
             GoogleAccount.objects.create(user=user, sub=sub, email=email, picture=_picture_url(info))
-    except IntegrityError:  # the same person pressed the button twice at once
-        return None
+    except IntegrityError:  # the same person pressed the button twice at once: use the account just made
+        link = GoogleAccount.objects.select_related("user").filter(sub=sub).first()
+        return link.user if link else None
     save_avatar(user, _picture_url(info))
     return user
 
@@ -262,7 +336,9 @@ def disconnect(request):
         return redirect("accounts:password")
     GoogleAccount.objects.filter(user=user).delete()
     messages.success(request, "Google account disconnected.")
-    return redirect("accounts:profile")
+    response = redirect("accounts:profile")
+    response.delete_cookie(RETURNING)  # consent withdrawn: no One Tap in this browser any more
+    return response
 
 
 def _picture_url(info):

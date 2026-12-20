@@ -1,0 +1,2 @@
+{# Signed-out customers: Log In and Sign Up, both coming back to this page. On the account pages the address already being carried (for example the cart) is kept. #}
+{% if request.path|slice:":9" != "/account/" %}{% include "includes/_auth_pair.html" with back=request.get_full_path %}{% else %}{% include "includes/_auth_pair.html" with back=next|default:"" %}{% endif %}

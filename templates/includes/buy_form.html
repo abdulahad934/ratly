@@ -5,5 +5,6 @@
     <div class="qty"><button type="button" data-step="-1" aria-label="Decrease quantity">{% icon "minus" 16 %}</button><input type="number" name="quantity" value="{{ product.moq }}" min="{{ product.moq }}" max="{{ product.max_quantity }}" aria-label="Quantity"><button type="button" data-step="1" aria-label="Increase quantity">{% icon "plus" 16 %}</button></div>
     <button class="btn" data-add{% if not in_stock %} disabled{% endif %}>{% if in_stock %}Add to cart{% else %}Out of stock{% endif %}</button>
   </div>
+  <p class="buy-error" data-buy-error role="alert"></p>
   <p class="stock-note" data-stock-note role="status"></p>
 </form>

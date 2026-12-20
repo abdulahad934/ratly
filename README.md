@@ -54,22 +54,38 @@ Press **Ctrl K** anywhere to search orders, products and customers. Press **?** 
 - The technical Django admin (`/admin/`) is still there for Super Admins as a fallback.
 - Database backups are made every day in `backups/automatic` (14 kept). Copy them somewhere else regularly.
 
+### Log In / Sign Up popup and SMS codes
+
+Log In, Sign Up and a guest's Add to Cart open a popup. It works with email and password straight away. For
+codes by SMS, put these in `.env` (never in code or chat) and restart the shop:
+`SMS_API_KEY=...`, `SMS_SENDER_ID=...` (the approved sender name) and, for a provider other than BulkSMSBD with the same
+kind of API, `SMS_API_URL=...`. `SMS_CODE_DAILY_LIMIT` (300) caps the codes sent in a day.
+
+- A code works for 5 minutes, once, for 5 tries; a new one can be asked for after 60 seconds, at most 5 an hour.
+- Only a number proven with an SMS code opens an account. A contact number typed into a profile never does.
+
 ### Sign in with Google
 
 Customers get **Continue with Google** on the sign-in and create-account pages; staff get **Sign in with Google**
-on `/dashboard/login/`. The buttons stay hidden until Google credentials are added:
+on `/dashboard/login/`. Until Google credentials are added the shop shows the button as unavailable:
 
 1. Go to https://console.cloud.google.com/ and create (or pick) a project.
 2. **APIs & Services > OAuth consent screen**: choose *External*, fill in the app name, support email and logo.
    Scopes: only `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile` (no others are needed).
    While it is in *Testing*, add your own Gmail under *Test users*.
 3. **APIs & Services > Credentials > Create credentials > OAuth client ID > Web application**.
+   *Authorized JavaScript origins* (needed for One Tap): `http://localhost`, `http://localhost:8000` and
+   `http://127.0.0.1:8000` (later also `https://YOUR-DOMAIN`).
    *Authorized redirect URIs*: `http://127.0.0.1:8000/account/google/callback/` and
    `http://localhost:8000/account/google/callback/` (later also `https://YOUR-DOMAIN/account/google/callback/`).
 4. Put the two values in `.env` (never in code or chat), then restart the shop:
    `GOOGLE_CLIENT_ID=...` and `GOOGLE_CLIENT_SECRET=...`
 
 How it behaves:
+- A guest who presses Add to Cart keeps the item in a guest cart, goes to Log In and lands on the cart page after
+  signing in by email, Sign Up or Google. The items move into the account once.
+- Google One Tap shows on Log In and Sign Up only to customers who used Google in that browser before. It always needs
+  a tap, and stays away after Logout until the browser is closed. Open the shop as `http://localhost:8000` to try it.
 - A new Google email creates a customer account (name and profile picture copied, no password, never staff).
 - An email that already has a password account is not taken over: sign in with the password once, then
   **My account > My details > Connect Google**.

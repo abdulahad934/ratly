@@ -197,6 +197,7 @@ def homepage(request):
     }
     descriptions = {key: text for key, _, text, _ in home_sections.SECTIONS}
     rows = [{**item, "label": home_sections.LABELS[item["key"]], "text": descriptions[item["key"]],
-             "count": counts.get(item["key"])} for item in home_sections.clean(s.home_sections)]
+             "count": counts.get(item["key"])} for item in home_sections.clean(s.home_sections)
+            if item["on"] or item["key"] not in home_sections.OLD_KEYS]
     return page(request, "dashboard/homepage.html", "homepage", "Homepage", {"rows": rows, "settings": s},
                 [("Homepage", None)])

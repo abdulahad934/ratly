@@ -1,7 +1,4 @@
-{% if MENU.for_you %}<section class="sh-cats mk-wrap" aria-labelledby="sh-cats-title" data-scroller>
-  <div class="sh-head">
-    <h2 id="sh-cats-title">Recommended Categories</h2>
-    <div class="sh-head__nav"><button type="button" data-scroll="-1" aria-label="Scroll categories back">{% icon "chevron-left" 18 %}</button><button type="button" data-scroll="1" aria-label="Scroll categories forward">{% icon "chevron-right" 18 %}</button></div>
-  </div>
-  <ul class="sh-cats__row" data-scroll-track>{% for c in MENU.for_you %}<li><a class="sh-cat" href="{{ c.url }}"><span class="sh-cat__img"><img src="{{ c.image }}" alt="" width="120" height="120"{% if forloop.counter > 8 %} loading="lazy"{% endif %} decoding="async"></span><span class="sh-cat__name">{{ c.name }}</span></a></li>{% endfor %}</ul>
+{% if MENU.tiles %}<section class="st-section mk-wrap" aria-labelledby="sh-cats-title">
+  <div class="st-head"><h2 id="sh-cats-title">Shop by Category</h2></div>
+  <ul class="st-cats">{% for c in MENU.tiles %}<li><a href="{{ c.url }}"><span class="st-cats__photo"><img src="{{ c.tile }}" alt="" width="700" height="700"{% if forloop.counter > 5 %} loading="lazy"{% endif %} decoding="async"></span><b>{% if c.department %}{{ c.department }} {% endif %}{{ c.name }}</b></a></li>{% endfor %}</ul>
 </section>{% endif %}

@@ -91,6 +91,9 @@ class Command(BaseCommand):
         from apps.orders.models import OrderItem
 
         self.say = self.stdout.write
+        if Category.objects.filter(needs_size=True).exists():
+            raise CommandError("This is a footwear store now: Men, Women and Kids hold shoes, not clothing, and this "
+                               "command would delete them. Nothing was changed.")
         missing = [slug for slug, _name, new_slug, *_rest in KEEP
                    if not Category.objects.filter(slug__in=[slug, new_slug or slug]).exists()]
         if missing:

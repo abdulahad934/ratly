@@ -5,7 +5,7 @@
 {% block meta %}<link rel="canonical" href="{{ SITE_URL }}{{ product.get_absolute_url }}">{% with i=product.primary_image %}{% if i %}<meta property="og:image" content="{{ SITE_URL }}{{ i.image.url }}">{% endif %}{% endwith %}{% endblock %}
 {% block content %}
 <div class="pdp mk-wrap">
-  <nav class="crumbs" aria-label="Breadcrumb"><span><a href="{% url 'core:home' %}">Home</a></span><span><a href="{{ product.main_category.get_absolute_url }}">{{ product.main_category.name }}</a></span>{% if product.category.parent %}<span><a href="{{ product.category.get_absolute_url }}">{{ product.category.name }}</a></span>{% endif %}</nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><span><a href="{% url 'core:home' %}">Home</a></span><span><a href="{{ product.main_category.get_absolute_url }}">{{ product.main_category.label }}</a></span>{% if product.category.parent %}<span><a href="{{ product.category.get_absolute_url }}">{{ product.category.name }}</a></span>{% endif %}</nav>
 
   <div class="pdp__grid">
     {# ---------- Left: photo and video gallery ---------- #}
@@ -35,6 +35,7 @@
 
       {# ---------- Middle: product information ---------- #}
       <section class="pdp-info" aria-label="Product information">
+        {% if product.brand %}<p class="pdp-brand">{{ product.brand.name }}</p>{% endif %}
         <h1 class="pdp-title">{{ product.name }}</h1>
         <p class="pdp-meta">
           {% if rating.count %}<a href="#reviews" class="pdp-stars"><span class="rating" role="img" aria-label="{{ rating.average|floatformat:1 }} out of 5">{% for i in rating.average|times %}{% icon "star" 14 %}{% endfor %}</span><b>{{ rating.average|floatformat:1 }}</b> <span>({{ rating.count }} review{{ rating.count|pluralize }})</span></a>{% else %}<span class="mk-muted">No reviews yet</span>{% endif %}
@@ -48,15 +49,15 @@
         {% if flash_ends %}<p class="flash-note">Flash sale · ends {{ flash_ends|date:"j M, g:i A" }}</p>{% endif %}
 
         <dl class="pdp-facts">
-          <div><dt>Minimum order</dt><dd>{{ product|units }}{% if product.moq > 1 %} <small class="mk-muted">(all options together)</small>{% endif %}</dd></div>
-          <div><dt>Available</dt><dd>{% if in_stock %}{{ product.stock }} {{ product|unit_name }}{{ product.stock|pluralize }}{% else %}Out of stock{% endif %}</dd></div>
+          {% if product.is_wholesale %}<div><dt>Minimum order</dt><dd>{{ product|units }}{% if product.moq > 1 %} <small class="mk-muted">(all options together)</small>{% endif %}</dd></div>{% endif %}
+          <div><dt>Available</dt><dd>{% if sizes_missing %}Sizes not confirmed yet{% elif in_stock %}{% if product.needs_size %}EU {{ product.size_range }}, {% endif %}{{ product.stock }} {{ product|unit_name }}{{ product.stock|pluralize }} in all{% else %}Out of stock{% endif %}</dd></div>
           {% if product.offers_samples %}<div><dt>Sample</dt><dd><b>{{ product.sample_price|bdt }}</b>/{{ product|unit_name }}, up to {{ product.sample_max_quantity }} · <a class="link" href="{% url 'marketplace:sample_new' product.slug %}">Get sample</a></dd></div>{% endif %}
           {% if product.dropshipping %}<div><dt>Dropshipping</dt><dd>Available</dd></div>{% endif %}
         </dl>
 
         {% include "includes/option_pickers.html" %}
 
-        {% if specs %}<div class="pdp-key"><h2>Key attributes</h2><dl>{% for s in specs|slice:":8" %}<div><dt>{{ s.name }}</dt><dd>{{ s.value }}</dd></div>{% endfor %}</dl>{% if specs|length > 8 %}<a class="link" href="#specifications">All {{ specs|length }} specifications</a>{% endif %}</div>{% endif %}
+        {% if specs or facts %}<div class="pdp-key"><h2>{% if product.needs_size %}Materials and details{% else %}Key attributes{% endif %}</h2><dl>{% for name, value in facts %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}{% for s in specs|slice:":8" %}<div><dt>{{ s.name }}</dt><dd>{{ s.value }}</dd></div>{% endfor %}</dl>{% if specs|length > 8 %}<a class="link" href="#specifications">All {{ specs|length }} specifications</a>{% endif %}</div>{% endif %}
 
         {% with certs=product.certificates.all %}{% if certs %}<div class="pdp-certs"><h2>Certifications</h2><ul>{% for c in certs %}<li>{% icon "shield-check" 16 %}<b>{{ c.name }}</b>{% if c.is_checked %}<small class="mk-verified">Document checked</small>{% endif %}</li>{% endfor %}</ul><small class="mk-muted">As stated by {{ BRAND.name }}{% if certs.0.document %}; <a class="link" href="#certifications">see documents</a>{% endif %}.</small></div>{% endif %}{% endwith %}
       </section>
@@ -64,11 +65,12 @@
       {# ---------- Right: order and shipping ---------- #}
       <aside class="pdp-side" aria-label="Order and shipping">
         <div class="pdp-box pdp-order">
-          <div class="buy__price" aria-live="polite"><span>Unit price<b data-unit-price>{{ product.current_price|bdt }}</b></span><span>Total<b data-total>—</b></span></div>
+          <div class="buy__price" aria-live="polite"><span>Price per {{ product|unit_name }}<b data-unit-price>{{ product.current_price|bdt }}</b></span><span>Total<b data-total>—</b></span></div>
           <div class="buy__row">
             <div class="qty"><button type="button" data-step="-1" aria-label="Decrease quantity">{% icon "minus" 16 %}</button><input type="number" name="quantity" value="{{ product.moq }}" min="{{ product.moq }}" max="{{ product.max_quantity }}" aria-label="Quantity"><button type="button" data-step="1" aria-label="Increase quantity">{% icon "plus" 16 %}</button></div>
             <span class="buy__stock" data-stock>{% if in_stock %}{{ product.stock }} available{% else %}Out of stock{% endif %}</span>
           </div>
+          <p class="buy-error" data-buy-error role="alert"></p>
           <p class="stock-note" data-stock-note role="status"></p>
           <div class="buy__actions">
             <button class="mk-btn" name="buy_now" value="1" data-buy-now{% if not in_stock %} disabled{% endif %}>Buy now</button>
@@ -77,19 +79,19 @@
           <div class="pdp-contact">
             <a class="mk-btn mk-btn--ghost" href="{% url 'marketplace:contact' product.slug %}">{% icon "message-circle" 18 %}Chat now</a>
             <a class="mk-btn mk-btn--ghost" href="{% url 'marketplace:contact' product.slug %}?kind=inquiry">{% icon "mail" 18 %}Contact us</a>
-            <a class="mk-btn mk-btn--ghost" href="{% url 'marketplace:rfq_new' %}?product={{ product.slug }}">{% icon "file-text" 18 %}Request quotation</a>
+            {% if product.is_wholesale %}<a class="mk-btn mk-btn--ghost" href="{% url 'marketplace:rfq_new' %}?product={{ product.slug }}">{% icon "file-text" 18 %}Request quotation</a>{% endif %}
           </div>
         </div>
 
-        <div class="pdp-box pdp-ship"><h2>{% icon "truck" 18 %}Shipping</h2>
+        <div class="pdp-box pdp-ship"><h2>{% icon "truck" 18 %}Delivery</h2>
           <p class="pdp-origin">{% icon "map-pin" 15 %}<span>Ships from <b>{{ product.origin_name }}</b>{% if product.dispatch_days %}, ready within {{ product.dispatch_days }} day{{ product.dispatch_days|pluralize }}{% endif %}</span></p>
           {% if delivery %}<ul class="pdp-methods">{% for method, days, cost, note, window in delivery %}<li><span><b>{{ method }}</b><small>{{ days }}{% if note %} · {{ note }}{% endif %}</small></span><span>{% if cost is None %}<small>Quoted per order</small>{% else %}{{ cost|bdt }}{% endif %}{% if window %}<small>Est. {{ window.0|date:"j M" }}–{{ window.1|date:"j M" }}</small>{% endif %}</span></li>{% endfor %}</ul>
           {% else %}<p class="mk-muted">Shipping is confirmed with your order. <a class="link" href="{% url 'marketplace:contact' product.slug %}?kind=inquiry">Ask about shipping</a>.</p>{% endif %}
         </div>
 
-        <div class="pdp-box pdp-protect"><h2>{% icon "shield-check" 18 %}Payments and protection</h2>
-          <p>Pay by Cash on Delivery, bKash or Nagad.</p>
-          {% if product.buyer_protection %}<p>Covered by our <a class="link" href="{% url 'core:returns' %}">{{ RETURN_DAYS }}-day returns and refund policy</a>.</p>{% endif %}
+        <div class="pdp-box pdp-protect"><h2>{% icon "undo-2" 18 %}Payment and returns</h2>
+          {% if PAY_METHODS %}<p>Pay by {{ PAY_METHODS|join:", " }}.</p>{% endif %}
+          {% if RETURN_DAYS %}<p>{% if product.needs_size %}Wrong size? {% endif %}You can return it within {{ RETURN_DAYS }} days. <a class="link" href="{% url 'core:returns' %}">Returns and refunds</a></p>{% endif %}
         </div>
       </aside>
       <div class="pdp-bar"><span><small>Unit price</small><b data-bar-price>{{ product.current_price|bdt }}</b></span><button class="mk-btn mk-btn--outline" data-add{% if not in_stock %} disabled{% endif %}>Add to cart</button><button class="mk-btn" name="buy_now" value="1" data-buy-now{% if not in_stock %} disabled{% endif %}>Buy now</button></div>
@@ -97,13 +99,16 @@
   </div>
 
   {# ---------- Details below the fold ---------- #}
-  <nav class="pdp-tabs" aria-label="Product details"><a href="#specifications">Specifications</a><a href="#description">Description</a>{% if product.certificates.all %}<a href="#certifications">Certifications</a>{% endif %}<a href="#reviews">Reviews{% if rating.count %} ({{ rating.count }}){% endif %}</a></nav>
+  <nav class="pdp-tabs" aria-label="Product details"><a href="#specifications">Specifications</a>{% if product.needs_size %}<a href="#size-guide">Size guide</a>{% endif %}<a href="#description">Description</a>{% if product.certificates.all %}<a href="#certifications">Certifications</a>{% endif %}<a href="#reviews">Reviews{% if rating.count %} ({{ rating.count }}){% endif %}</a></nav>
   <div class="pdp-details">
     <section id="specifications" class="pdp-section"><h2>Specifications</h2>
-      {% if specs %}<table class="pdp-spec">{% regroup specs by group as grouped %}{% for g in grouped %}{% if spec_groups %}<tr><th colspan="2" scope="colgroup">{{ g.grouper|default:"General" }}</th></tr>{% endif %}{% for s in g.list %}<tr><th scope="row">{{ s.name }}</th><td>{{ s.value }}</td></tr>{% endfor %}{% endfor %}
+      {% if specs or facts %}<table class="pdp-spec">{% for name, value in facts %}<tr><th scope="row">{{ name }}</th><td>{{ value }}</td></tr>{% endfor %}{% regroup specs by group as grouped %}{% for g in grouped %}{% if spec_groups %}<tr><th colspan="2" scope="colgroup">{{ g.grouper|default:"General" }}</th></tr>{% endif %}{% for s in g.list %}<tr><th scope="row">{{ s.name }}</th><td>{{ s.value }}</td></tr>{% endfor %}{% endfor %}
         <tr><th scope="row">SKU</th><td>{{ product.sku }}</td></tr><tr><th scope="row">Ships from</th><td>{{ product.origin_name }}</td></tr></table>
-      {% else %}<table class="pdp-spec"><tr><th scope="row">SKU</th><td>{{ product.sku }}</td></tr><tr><th scope="row">Category</th><td>{{ product.category }}</td></tr><tr><th scope="row">Ships from</th><td>{{ product.origin_name }}</td></tr><tr><th scope="row">Minimum order</th><td>{{ product|units }}</td></tr></table><p class="mk-muted">Detailed specifications have not been added yet. <a class="link" href="{% url 'marketplace:contact' product.slug %}?kind=inquiry">Ask us</a>.</p>{% endif %}
+      {% else %}<table class="pdp-spec"><tr><th scope="row">SKU</th><td>{{ product.sku }}</td></tr><tr><th scope="row">Category</th><td>{{ product.category }}</td></tr><tr><th scope="row">Ships from</th><td>{{ product.origin_name }}</td></tr></table><p class="mk-muted">Detailed specifications have not been added yet. <a class="link" href="{% url 'marketplace:contact' product.slug %}?kind=inquiry">Ask us</a>.</p>{% endif %}
     </section>
+    {% if product.needs_size %}<section id="size-guide" class="pdp-section"><h2>Size guide</h2>
+      {% if chart %}{% include "includes/size_chart.html" %}{% else %}<p>The size guide for this model has not been confirmed yet. <a class="link" href="{% url 'core:size_guide' %}">See the general guide and how to measure</a>, or <a class="link" href="{% url 'marketplace:contact' product.slug %}?kind=inquiry">ask us about the fit</a>.</p>{% endif %}
+    </section>{% endif %}
     <section id="description" class="pdp-section"><h2>Description</h2>{% if product.description %}<div class="pdp-text">{{ product.description|linebreaks }}</div>{% endif %}{% if product.details %}<h3>More details</h3><div class="pdp-text">{{ product.details|linebreaks }}</div>{% endif %}{% if not product.description and not product.details %}<p class="mk-muted">No description yet.</p>{% endif %}</section>
     {% with certs=product.certificates.all %}{% if certs %}<section id="certifications" class="pdp-section"><h2>Certifications</h2><table class="pdp-spec"><tr><th scope="col">Certificate</th><th scope="col">Number</th><th scope="col">Issued by</th><th scope="col">Document</th></tr>{% for c in certs %}<tr><td><b>{{ c.name }}</b>{% if c.is_checked %} <small class="mk-verified">Checked by {{ BRAND.name }}</small>{% endif %}</td><td>{{ c.number|default:"—" }}</td><td>{{ c.issued_by|default:"—" }}</td><td>{% if c.document %}<a class="link" href="{{ c.document.url }}" target="_blank" rel="noopener">Open</a>{% else %}—{% endif %}</td></tr>{% endfor %}</table><p class="mk-muted">Certifications are stated by {{ BRAND.name }}. "Checked" means our staff have seen the certificate document.</p></section>{% endif %}{% endwith %}
   </div>
@@ -118,6 +123,6 @@
     {% if reviewed %}<p class="muted">Thank you for reviewing this product.</p>{% endif %}
   </div></div>
 </section>
-{% if related %}<section class="mk-grid-section mk-wrap"><div class="mk-section-head"><h2>You may also like</h2></div><div class="mk-grid">{% for product in related %}{% include "includes/card.html" %}{% endfor %}</div></section>{% endif %}
+{% if related %}<section class="mk-grid-section mk-wrap"><div class="mk-section-head"><h2>{% if product.needs_size %}Related footwear{% else %}You may also like{% endif %}</h2></div><div class="mk-grid">{% for product in related %}{% include "includes/card.html" %}{% endfor %}</div></section>{% endif %}
 <script src="{% static 'js/product.js' %}" defer></script>
 {% endblock %}
