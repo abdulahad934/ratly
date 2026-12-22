@@ -30,6 +30,12 @@ def sale_price(product, promotion):
 
 
 def target_products(promotion):
+    """The products a sale covers, worked out when it starts: the chosen products and categories, every New Arrival,
+    or every published product."""
+    if promotion.scope == Promotion.Scope.NEW:
+        return Product.objects.filter(status=Product.Status.ACTIVE, is_new_arrival=True)
+    if promotion.scope == Promotion.Scope.ALL:
+        return Product.objects.filter(status=Product.Status.ACTIVE)
     categories = list(promotion.categories.values_list("pk", flat=True))
     query = Q(pk__in=promotion.products.values("pk"))
     if categories:
@@ -74,15 +80,27 @@ def stop(promotion, cancelled=False):
     return restored
 
 
+def catch_up():
+    """Ends the sales whose end time has passed and starts the ones whose start time has come: (ended, started).
+
+    The background job does this every minute; pages that show or charge a price call it too, so a sale is never
+    late to start or charged after it has ended when the job is not running (as with the local runserver). Ending
+    comes first, so a product leaving one sale is free for the next. Two small queries when nothing is due."""
+    now = timezone.now()
+    ended = 0
+    for promotion in Promotion.objects.filter(status__in=[P.RUNNING, P.SCHEDULED], ends_at__lte=now):
+        stop(promotion)
+        ended += 1
+    started = 0
+    for promotion in Promotion.objects.filter(status=P.SCHEDULED, starts_at__lte=now, ends_at__gt=now):
+        start(promotion)
+        started += 1
+    return ended, started
+
+
 def run_schedule():
     """Background job, every minute: start and end sales on time."""
-    now = timezone.now()
-    started = sum(start(p) >= 0 for p in Promotion.objects.filter(status=P.SCHEDULED, starts_at__lte=now,
-                                                                   ends_at__gt=now))
-    ended = 0
-    for p in Promotion.objects.filter(status__in=[P.RUNNING, P.SCHEDULED], ends_at__lte=now):
-        stop(p)
-        ended += 1
+    ended, started = catch_up()
     return f"{started} sale(s) started, {ended} ended"
 
 

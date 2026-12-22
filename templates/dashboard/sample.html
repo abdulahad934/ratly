@@ -1,0 +1,11 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block subtitle %}<p class="sub"><span class="pill pill--{{ item.status }}">{{ item.get_status_display }}</span> · received {{ item.created_at|date:"j M Y, g:i A" }}</p>{% endblock %}
+{% block actions %}{% if messages_url %}<a class="btn btn--small btn--outline" href="{{ messages_url }}">{% icon "message-square" 16 %}Messages</a>{% endif %}{% endblock %}
+{% block content %}
+{% if steps %}<ol class="steps steps--4">{% for label, done in steps %}<li{% if done %} class="done"{% endif %}>{{ label }}</li>{% endfor %}</ol>{% endif %}
+<section class="card">{% include "dashboard/_product_line.html" with product=item.product fallback=item.product_name %}
+<dl class="facts"><div><dt>Option</dt><dd>{{ item.options|default:"Standard" }}{% if stock is not None %} <span class="muted">({{ stock }} in stock)</span>{% endif %}</dd></div><div><dt>Quantity</dt><dd>{{ item.quantity }}</dd></div><div><dt>Sample price</dt><dd>{{ item.unit_price|bdt }} each, {{ item.total|bdt }} in total</dd></div>
+<div><dt>Customer</dt><dd>{% if perms.accounts.view_user %}<a class="link" href="{% url 'dashboard:customer' item.buyer_id %}">{{ buyer_name }}</a>{% else %}{{ buyer_name }}{% endif %}</dd></div><div><dt>Phone</dt><dd><a class="link" href="tel:{{ item.phone }}">{{ item.phone }}</a></dd></div><div><dt>Deliver to</dt><dd>{{ item.address }}</dd></div>{% if item.note %}<div><dt>Their note</dt><dd>{{ item.note|linebreaksbr }}</dd></div>{% endif %}</dl></section>
+{% if form %}<section class="card"><h2>Next step</h2><form method="post" class="form" novalidate>{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert--error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}{% for f in form.visible_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+<div class="buttons"><button class="btn">Save and show the customer</button></div></form></section>
+{% elif item.seller_note %}<section class="card"><h2>Your message to the customer</h2><p>{{ item.seller_note|linebreaksbr }}</p></section>{% endif %}{% endblock %}

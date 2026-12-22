@@ -1,0 +1,16 @@
+{% extends "dashboard/base.html" %}{% load dash store %}
+{% block actions %}<a class="btn btn--small btn--outline" href="/?preview=1" target="_blank" rel="noopener">{% icon "eye" 16 %}Preview</a>{% endblock %}
+{% block content %}
+<p class="intro">The Special Offer popup opens once on every homepage load, a refresh included, and turns through its offers by itself when there are two or more. It shows only real offers: a running sale, a published product with a photo and stock, and the sale price the sale set. Up to {{ limit }} slides in all.</p>
+<section class="card"><div class="card__head"><h2>Shown now</h2><span class="muted">In this order</span></div>
+{% if slides %}<ol class="offer-strip">{% for s in slides %}<li>{% if s.image %}<img src="{{ s.image.image|thumb:200 }}" alt="" width="56" height="56">{% endif %}<span><b>{{ s.product.name }}</b><small><b>{{ s.price|bdt }}</b> <s>{{ s.was|bdt }}</s> · Save {{ s.save|bdt }}</small><small class="muted">{{ s.promotion.name }}</small></span></li>{% endfor %}</ol>
+{% else %}<p class="muted">Nothing is shown now: no sale in the popup is running with a product that qualifies.</p>{% endif %}</section>
+<section class="card card--table"><div class="card__head"><h2>Sales</h2><span class="muted">Running and scheduled sales. Sales in the popup come first, in their order.</span></div>
+<div class="table-wrap"><table class="table"><caption class="sr-only">Sales for the popup</caption><thead><tr><th>Sale</th><th>Status</th><th>Ends</th><th>Popup products, in order</th><th>In popup</th><th>Order</th><th></th></tr></thead><tbody>
+{% for p in promos %}<tr><td><a class="cell-link" href="{% url 'dashboard:promotion' p.pk %}">{{ p.name }}</a></td><td><span class="pill pill--{{ p.status }}">{{ p.get_status_display }}</span></td><td class="muted">{{ p.ends_at|date:"j M Y" }}</td>
+<td>{% for pr in p.ordered_products %}{{ forloop.counter }}. {{ pr.name }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">Its newest product on offer</span>{% endfor %}</td>
+<td>{% if p.in_popup %}<span class="pill pill--live">Yes</span>{% else %}<span class="pill pill--off">No</span>{% endif %}</td>
+<td>{% if can_save and p.in_popup %}<form method="post" class="cell-form" action="{% url 'dashboard:slider_popup_move' p.pk %}">{% csrf_token %}<button class="move move--up" name="action" value="up" aria-label="Move {{ p.name }} up"{% if forloop.first %} disabled{% endif %}>{% icon "chevron-down" 15 %}</button><button class="move" name="action" value="down" aria-label="Move {{ p.name }} down"{% if forloop.counter == in_popup|length %} disabled{% endif %}>{% icon "chevron-down" 15 %}</button></form>{% endif %}</td>
+<td class="r">{% if can_save %}<a class="btn btn--xs btn--outline" href="{% url 'dashboard:slider_popup_sale' p.pk %}">Edit</a>{% endif %}</td></tr>
+{% empty %}<tr><td class="empty" colspan="7">No sale is running or scheduled. Create one under Marketing &gt; Promotions.</td></tr>{% endfor %}
+</tbody></table></div></section>{% endblock %}

@@ -3,11 +3,14 @@
 {% block description %}{{ BRAND.seo_description|default:BRAND.description }}{% endblock %}
 {% block assets %}{% if hero_slides %}<link rel="preload" href="{% static 'fonts/campaign-serif.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/hero-slider.css' %}">
-  <script src="{% static 'js/hero-slider.js' %}" defer></script>{% endif %}{% endblock %}
+  <script src="{% static 'js/hero-slider.js' %}" defer></script>{% endif %}
+  {% if offer_slides %}<script src="{% static 'js/offer-popup.js' %}" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <div class="home">
+{% if slider_preview %}<p class="st-preview-bar" role="note">Staff preview: hidden and scheduled slides are shown and marked. Shoppers see only what is live.</p>{% endif %}
 {% if "hero" in HOME_SECTIONS and slides %}{% else %}<h1 class="sr-only">{{ BRAND.name }}{% if BRAND.slogan %}: {{ BRAND.slogan }}{% endif %}</h1>{% endif %}
 {% for key in HOME_SECTIONS %}{% with "core/home/"|add:key|add:".html" as section %}{% include section %}{% endwith %}{% if forloop.first %}{% include "core/home/market_notice.html" %}{% endif %}
 {% endfor %}
 </div>
+{% if offer_slides %}{% include "core/home/offer_popup.html" %}{% endif %}
 {% endblock %}

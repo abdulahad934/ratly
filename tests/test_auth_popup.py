@@ -21,7 +21,7 @@ from apps.dashboard.models import LoginEvent
 
 from .test_auth_cart import FETCH, PASSWORD, AuthCartTestCase
 
-SMS = {"api_url": "https://sms.example/api", "api_key": "k", "sender_id": "AVENZO", "code_daily_limit": 300}
+SMS = {"api_url": "https://sms.example/api", "api_key": "k", "sender_id": "RATLY", "code_daily_limit": 300}
 NUMBER = "01712345678"
 
 
@@ -71,7 +71,7 @@ class SmsCodeTests(PopupTestCase):
         self.assertTrue(answer["ok"])
         self.assertNotIn(self.code, str(answer))
         self.assertEqual(self.sent[0]["message"], f"Your verification code is {self.code}.")  # no shop name
-        self.assertEqual((self.sent[0]["number"], self.sent[0]["senderid"]), ("88" + NUMBER, "AVENZO"))
+        self.assertEqual((self.sent[0]["number"], self.sent[0]["senderid"]), ("88" + NUMBER, "RATLY"))
         row = PhoneCode.objects.get()
         self.assertNotIn(self.code, row.code_hash)
         bengali = self.code.translate(str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯"))

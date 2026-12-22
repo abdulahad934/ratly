@@ -7,6 +7,7 @@ from django.views.decorators.http import require_POST
 
 from apps.catalog.models import Category, Collection, Product, SizeChart
 from apps.catalog.views import SORTS, with_popularity
+from apps.marketing import popup as offer_popup
 
 from .forms import ContactForm, NewsletterForm
 from . import rails
@@ -16,7 +17,21 @@ from .site import site
 
 
 def home(request):
-    """Only the sections switched on in Dashboard > Homepage are queried and shown."""
+    """Only the sections switched on in Dashboard > Homepage are queried and shown.
+    ?preview=1 (staff who may manage banners): the staff preview of Banners & Sliders, which may be shown in a frame on
+    this site, is never cached, and also shows hidden and scheduled slides; &popup=0 leaves the offer popup out."""
+    preview = request.GET.get("preview") == "1" and can_preview(request.user)
+    request.slider_preview = preview
+    request.allow_same_origin_frame = preview  # the hub shows the preview in a frame; nothing else may be framed
+    response = home_page(request, preview)
+    if preview:
+        from django.utils.cache import add_never_cache_headers
+        response["X-Frame-Options"] = "SAMEORIGIN"
+        add_never_cache_headers(response)
+    return response
+
+
+def home_page(request, preview):
     on = set(site()["HOME_SECTIONS"])
     products = Product.objects.visible().for_cards()
     banners = list(Banner.objects.filter(is_active=True)) if on & {"hero", "stories", "promo", "market_categories"} else []
@@ -35,6 +50,9 @@ def home(request):
         "collections": collections,
         "gallery": GalleryImage.objects.filter(is_active=True)[:6] if "gallery" in on else [],
         "rails": rails.live() if "rail" in on else [],
+        # the Special Offer popup; empty when no offer qualifies
+        "offer_slides": [] if preview and request.GET.get("popup") == "0" else offer_popup.slides(),
+        "slider_preview": preview,
         **market_sections(request, on, banners),
     })
 
@@ -54,14 +72,20 @@ def market_sections(request, on, banners):
 
 def store_sections(request, on):
     """The store homepage: banner slider, footwear rows, offers and the catalogue. Empty parts are left out."""
+    from apps.marketing.services import catch_up
     from apps.marketplace import selectors
+    from apps.marketplace.menu import category_menu
+    catch_up()
     data = {}
+    preview = getattr(request, "slider_preview", False)
     if "shop_hero" in on:
-        data["hero_slides"] = list(Banner.objects.live().filter(placement=Banner.Placement.HERO))
+        data["hero_slides"] = hero_slides(preview)
     if "shop_shortcuts" in on:
         data["shortcuts"] = selectors.shortcuts(site())
     if "shop_sizes" in on:
         data["shop_sizes"] = selectors.shop_sizes()
+    if "shop_gender" in on:
+        data["collections"] = selectors.collections(category_menu()["tree"], preview)
     if "shop_deals" in on:
         data["deals"] = selectors.deals()
     if "shop_catalogue" in on:
@@ -69,9 +93,27 @@ def store_sections(request, on):
     data["shoes"] = selectors.shoe_rows(request, on)
     if data.get("deals"):
         data["shoes"]["shop_deals"] = selectors.shoe_row("shop_deals", "Offers", reverse("catalog:sale"), data["deals"])
+    for key in ("shop_new", "shop_deals"):  # the pace staff set for each row in Banners & Sliders
+        if data["shoes"].get(key):
+            data["shoes"][key]["pace"] = selectors.row_pace(selectors.row_settings(key))
     if request.user.is_staff:
         data["missing"] = missing_content(on, data)
     return data
+
+
+def hero_slides(preview=False):
+    """The homepage hero slides in the staff's order. The staff preview also shows hidden and scheduled slides (not ended
+    ones), each marked with why shoppers do not see it yet."""
+    from django.utils import timezone
+    slides = Banner.objects.filter(placement=Banner.Placement.HERO)
+    if not preview:
+        return list(slides.live())
+    now = timezone.now()
+    found = list(slides.exclude(ends_at__lte=now))
+    for b in found:
+        b.draft = ("Hidden" if not b.is_active else
+                   f"Starts {timezone.localtime(b.starts_at):%d %b, %H:%M}" if b.starts_at and b.starts_at > now else "")
+    return found
 
 
 def missing_content(on, data):

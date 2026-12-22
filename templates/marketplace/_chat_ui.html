@@ -1,0 +1,16 @@
+{# The message menu, the edit form, the delete question and the photo viewer. Used by js/chat.js on the customer's page and in the dashboard. #}
+<template data-chat-menu><div class="chat-menu" role="menu" aria-label="Message options"><button type="button" role="menuitem" tabindex="-1" data-do="copy">{% icon "copy" 17 %}Copy</button><button type="button" role="menuitem" tabindex="-1" data-do="edit">{% icon "pencil" 17 %}Edit</button><button type="button" role="menuitem" tabindex="-1" data-do="delete" class="is-danger">{% icon "trash-2" 17 %}Delete</button></div></template>
+<template data-chat-editor><form class="chat-edit" novalidate>
+  <textarea class="chat-text" name="body" rows="2" maxlength="2000" dir="auto" aria-label="Edit your message"></textarea>
+  <p class="chat-error" role="alert"></p>
+  <div class="chat-edit__row"><button type="button" class="chat-btn chat-btn--quiet" data-cancel>Cancel</button><button class="chat-btn" data-save>Save</button></div>
+</form></template>
+<dialog class="chat-dialog" data-chat-delete aria-labelledby="chat-delete-title"><h2 id="chat-delete-title">Delete this message?</h2>
+  <p>Everyone in this conversation will see “Message deleted” instead. This cannot be undone.</p><p class="chat-error" role="alert"></p>
+  <div class="chat-edit__row"><button type="button" class="chat-btn chat-btn--quiet" data-cancel>Cancel</button><button type="button" class="chat-btn chat-btn--danger" data-confirm>Delete</button></div>
+</dialog>
+<dialog class="chat-viewer" data-chat-viewer aria-label="Photo">
+  <button type="button" class="chat-viewer__close" data-close aria-label="Close photo" autofocus>{% icon "x" 26 %}</button>
+  <img alt="" data-photo><p class="chat-viewer__note" role="status" data-note></p>
+</dialog>
+<p class="chat-toast" data-chat-toast role="status" aria-live="polite"></p>

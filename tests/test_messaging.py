@@ -33,9 +33,9 @@ class MessagingCase(GadgetTestCase):
 
 class WorkflowTests(MessagingCase):
     def test_complete_customer_admin_workflow(self):
-        # 1-3. The customer opens the product, clicks Chat now and sends a message.
+        # 1-3. The customer opens the product, clicks Message us and sends a message.
         self.client.force_login(self.buyer)
-        self.assertContains(self.client.get(self.product.get_absolute_url()), "Chat now")
+        self.assertContains(self.client.get(self.product.get_absolute_url()), "Message us about this product")
         self.chat()
         conversation = Conversation.objects.get()
         # The product's details are saved with the conversation.
@@ -217,7 +217,7 @@ class CounterAndAnalyticsTests(MessagingCase):
         page = staff.get(reverse("dashboard:messages"))
         self.assertEqual(page.context["stats"]["unread"], 2)
         self.assertEqual(page.context["stats"]["waiting"], 1)
-        self.assertContains(page, 'aria-label="1 new"')  # sidebar badge: one conversation waiting
+        self.assertContains(page, 'title="1 waiting"')  # sidebar badge: one conversation waiting
         notes = staff.get(reverse("dashboard:notifications"))
         self.assertContains(notes, "waiting for a reply")
         staff.get(reverse("dashboard:messages") + f"?c={Conversation.objects.get().pk}")

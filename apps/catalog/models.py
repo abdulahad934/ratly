@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import (FileExtensionValidator, MaxValueValidator, MinValueValidator,
                                     RegexValidator)
 from django.db import models
-from django.db.models import Avg, Count, F, OuterRef, Q, Subquery
+from django.db.models import Avg, Count, Exists, F, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
@@ -14,6 +14,10 @@ from django.utils.text import slugify
 
 from apps.core.fields import SafeImageField, validate_image
 from apps.marketplace.countries import COUNTRIES, NAMES
+
+# The EU sizes footwear is sold in online: Shop by Size, the catalogue size filter, the product page and the size
+# picker of the product cards. Options in other sizes stay in the stock records and in past orders, but are not offered.
+EU_SIZES = [str(n) for n in range(37, 45)]
 
 VIDEO_MAX_MB = 50
 
@@ -217,7 +221,7 @@ class ProductQuerySet(models.QuerySet):
         return self.filter(Q(category__needs_size=True) | Q(category__parent__needs_size=True))
 
     def for_cards(self):
-        approved = Review.objects.filter(product=OuterRef("pk"), is_approved=True).order_by().values("product")
+        approved = Review.objects.genuine().filter(product=OuterRef("pk")).order_by().values("product")
         return self.annotate(
             final_price=Coalesce("discount_price", "price"),
             review_count=Subquery(approved.annotate(n=Count("pk")).values("n")),
@@ -274,6 +278,11 @@ class Product(SluggedModel):
         WOOD = "wood", "Wood"
         CORK = "cork", "Cork"
 
+    class Cut(models.TextChoices):
+        LOW = "low", "Low-top"
+        MID = "mid", "Mid-top"
+        HIGH = "high", "High-top"
+
     class Closure(models.TextChoices):
         LACE = "lace", "Lace-up"
         SLIP_ON = "slip_on", "Slip-on"
@@ -292,6 +301,8 @@ class Product(SluggedModel):
     lining = models.CharField("lining and insole", max_length=60, blank=True, help_text="e.g. Leather lining, foam insole.")
     sole_material = models.CharField("sole", max_length=10, choices=Sole, blank=True)
     closure = models.CharField(max_length=10, choices=Closure, blank=True)
+    cut = models.CharField("shoe height", max_length=4, choices=Cut, blank=True, help_text=(
+        "Sneakers: low-top, mid-top or high-top. Shown as a filter once products have it."))
     made_in = models.CharField("made in (country)", max_length=2, choices=COUNTRIES, blank=True)
     size_chart = models.ForeignKey(
         SizeChart, null=True, blank=True, on_delete=models.SET_NULL, related_name="products", verbose_name="size guide",
@@ -435,10 +446,10 @@ class Product(SluggedModel):
         """True when any variant has options beyond colour and size (storage, model...)."""
         return any(v.options_key for v in self.variants.all())
 
-    def option_groups(self):
+    def option_groups(self, variants=None):
         """[(name, [(value, colour code or "", photo or None)])] for the option pickers, in a stable order."""
         groups = {}
-        for v in self.variants.all():
+        for v in self.variants.all() if variants is None else variants:
             for name, value in v.options:
                 values = groups.setdefault(name, {})
                 entry = values.setdefault(value, ["", None])
@@ -469,7 +480,7 @@ class Product(SluggedModel):
         rows = [("Brand", self.brand.name if self.brand_id else ""), ("Style", self.style),
                 ("Upper", self.get_upper_material_display()), ("Lining and insole", self.lining),
                 ("Sole", self.get_sole_material_display()), ("Closure", self.get_closure_display()),
-                ("Made in", NAMES.get(self.made_in, ""))]
+                ("Height", self.get_cut_display()), ("Made in", NAMES.get(self.made_in, ""))]
         return [row for row in rows if row[1]]
 
     def chart(self):
@@ -481,6 +492,14 @@ class Product(SluggedModel):
         charts = list(self.brand.size_charts.filter(is_active=True, is_general=False))
         own = [c for c in charts if c.department_id == self.main_category.pk]
         return next(iter(own or [c for c in charts if not c.department_id]), None)
+
+    def sold_variants(self):
+        """The options offered to shoppers: for footwear, the ones in EU_SIZES (and any still missing a size, which
+        are shown as unavailable); every option of other products."""
+        variants = list(self.variants.all())
+        if not self.needs_size:
+            return variants
+        return [v for v in variants if not v.size_id or v.size.name in EU_SIZES]
 
     @property
     def sizes_in_stock(self):
@@ -504,6 +523,17 @@ class Product(SluggedModel):
         if self.discount_price is None:
             return 0
         return int((self.price - self.discount_price) * 100 / self.price)
+
+    @property
+    def saving(self):
+        """Taka saved on one unit while a discount runs: the regular price minus the sale price the card shows, for the
+        same option (an option's price difference is added to both, so every option saves the same). 0 without a
+        discount."""
+        if self.discount_price is None:
+            return Decimal("0")
+        extra = min([v.price_adjustment for v in self.variants.all()] or [Decimal("0")])
+        floor = Decimal("0.01")
+        return max(Decimal("0"), max(floor, self.price + extra) - max(floor, self.discount_price + extra))
 
     @property
     def main_category(self):
@@ -542,23 +572,12 @@ class Product(SluggedModel):
         return sorted({v.color for v in self.variants.all() if v.color}, key=lambda c: c.name)
 
     @property
-    def card_options(self):
-        """The choices of the size list on a product card: [{"pk", "label", "stock", "ok"}], sold-out ones included.
-
-        Colour is named only when there is more than one. A shoe without a size is never offered.
-        """
-        several = len(self.colors) > 1
-        return [{"pk": v.pk, "stock": v.stock, "ok": v.stock >= max(self.moq, 1),
-                 "label": v.size.name if v.size_id and not several and not v.attributes else (v.label or "One size")}
-                for v in self.variants.all() if v.size_id or not self.needs_size]
-
-    @property
     def single_variant(self):
         variants = list(self.variants.all())
         return variants[0] if len(variants) == 1 else None
 
     def rating_summary(self):
-        return self.reviews.filter(is_approved=True).aggregate(average=Avg("rating"), count=Count("id"))
+        return self.reviews.genuine().aggregate(average=Avg("rating"), count=Count("id"))
 
 
 class PriceTier(models.Model):
@@ -723,6 +742,23 @@ class Collection(SluggedModel):
             Q(pk__in=self.products.values("pk")) | Q(category__in=wanted) | Q(category__parent__in=wanted))
 
 
+def completed_purchases():
+    """Order lines that count as a genuine purchase: delivered, kept (not cancelled, returned or refunded)."""
+    from apps.orders.models import Order, OrderItem
+    return OrderItem.objects.filter(order__status=Order.Status.DELIVERED, returned_quantity__lt=F("quantity"))
+
+
+class ReviewQuerySet(models.QuerySet):
+    def with_purchase(self):
+        """Adds .verified: does the reviewer have a completed purchase of this very product?"""
+        return self.annotate(verified=Exists(completed_purchases().filter(
+            product=OuterRef("product"), order__user=OuterRef("user"))))
+
+    def genuine(self):
+        """What the shop shows and counts: approved by staff and tied to a completed purchase."""
+        return self.with_purchase().filter(is_approved=True, verified=True)
+
+
 class Review(models.Model):
     """Only customers with a delivered order may review; staff approve before publishing."""
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="reviews")
@@ -732,6 +768,7 @@ class Review(models.Model):
     body = models.TextField("review", max_length=2000)
     is_approved = models.BooleanField("approved", default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    objects = ReviewQuerySet.as_manager()
 
     class Meta:
         ordering = ["is_approved", "-created_at"]

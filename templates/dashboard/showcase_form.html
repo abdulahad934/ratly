@@ -1,0 +1,18 @@
+{% extends "dashboard/base.html" %}{% load dash store %}
+{% block actions %}<a class="btn btn--small btn--outline" href="/?preview=1#sh-gender-title" target="_blank" rel="noopener">{% icon "eye" 16 %}Preview</a>{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+{% if form.non_field_errors or photos.non_form_errors %}<div class="alert alert--error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}{% for e in photos.non_form_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+<section class="card card--form"><div class="card__head"><h2>Tile</h2><span class="muted">Department: {{ department.label|default:tile.key }}{% if department %} · links to {{ department.url }} unless you set a link{% endif %}</span></div><div class="form form--grid">
+{% for f in form.visible_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+</div></section>
+<section class="card card--form"><div class="card__head"><h2>Photos</h2><span class="muted">In the order they take turns (lowest Order first). Up to 12. Without a visible photo the tile shows the department's newest products.</span></div>
+{{ photos.management_form }}
+<ol class="pieces">{% for f in photos %}<li class="piece-row">{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+<div class="piece-row__thumb">{% if f.instance.pk %}<img src="{{ f.instance.image|thumb:200 }}" alt="">{% else %}<span>{% icon "image" 18 %}</span>{% endif %}</div>
+<div class="form form--grid">{% for field in f.visible_fields %}{% if field.name != "DELETE" %}{% with f=field %}{% include "dashboard/_field.html" %}{% endwith %}{% endif %}{% endfor %}
+{% if f.instance.pk %}<label class="check full"><input type="checkbox" name="{{ f.DELETE.html_name }}"> <span>Remove this photo from the tile</span></label>{% endif %}
+{% for e in f.non_field_errors %}<small class="error full">{{ e }}</small>{% endfor %}</div></li>{% endfor %}</ol>
+</section>
+{% if can_save %}<div class="savebar savebar--sticky"><button class="btn">Save tile</button><a class="btn btn--outline" href="{% url 'dashboard:showcases' %}">Cancel</a></div>{% endif %}
+</form>{% endblock %}

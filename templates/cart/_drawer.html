@@ -1,6 +1,6 @@
 <div class="drawer"><header><h2>Your bag</h2></header>
 {% if items %}
   <div class="drawer__items">{% for item in items %}{% include "cart/_line.html" with small=1 %}{% endfor %}</div>
-  <footer>{% include "cart/_free.html" %}<div class="sums">{% if prices.discount %}<div><span>Discount</span><span>-{{ prices.discount|bdt }}</span></div>{% endif %}<div><b>Subtotal</b><b class="num">{{ prices.goods|bdt }}</b></div></div><a class="btn btn--full" href="{% url 'orders:checkout' %}">Checkout</a><a class="btn btn--outline btn--full" href="{% url 'cart:detail' %}">View bag</a></footer>
+  <footer>{% include "cart/_free.html" %}<div class="sums">{% if prices.discount %}<div><span>Discount</span><span>-{{ prices.discount|bdt }}</span></div>{% endif %}<div><b>Subtotal</b><b class="num">{{ prices.goods|bdt }}</b></div></div><a class="btn btn--full" href="{% url 'orders:checkout' %}"{% if not user.is_authenticated %} data-auth-open="login" data-auth-next="{% url 'orders:checkout' %}"{% endif %}>Checkout</a><a class="btn btn--outline btn--full" href="{% url 'cart:detail' %}">View bag</a></footer>
 {% else %}<div class="empty"><p>Your bag is empty.</p><a class="btn" href="{% url 'catalog:new' %}">Shop new arrivals</a></div>{% endif %}
 </div>

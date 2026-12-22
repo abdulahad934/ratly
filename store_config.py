@@ -7,11 +7,11 @@ charges here, then restart the website. Nothing else needs editing.
 """
 
 BRAND = {
-    "name": "AVENZO",
-    "slogan": "Gadgets, electronics and consumer products, sold directly by AVENZO",
+    "name": "RATLY",
+    "slogan": "Gadgets, electronics and consumer products, sold directly by RATLY",
     # Optional logo image: put it in static/img/ and write e.g. "img/logo.svg".
     # Leave empty to show the brand name as text.
-    "logo": "img/avenzo-logo.svg",
+    "logo": "",
     "description": ("Smart gadgets, electronics, shoes, bags, watches and innovative consumer products, "
                     "at retail and wholesale prices, delivered across Bangladesh."),
     # Order numbers start with this (letters only, keep it short).

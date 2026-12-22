@@ -13,6 +13,7 @@ from apps.accounts.models import User
 from apps.catalog.models import Inventory, Product, Review
 from apps.core.models import ContactMessage
 from apps.core.site import site
+from apps.marketing import traffic
 from apps.orders.models import Order, OrderEvent
 
 from .. import charts, nav, reports, twofactor, widgets
@@ -77,6 +78,7 @@ def overview(request):
     rows, shown = widgets.layout(user)
     context = {"start": start, "end": end, "preset": preset, "presets": PRESETS, "days": days,
                "period": period_label(preset, start, end), "query": request.GET.urlencode(),
+               "start_iso": start.isoformat(), "end_iso": end.isoformat(),
                "vs": "vs yesterday" if days == 1 else f"vs previous {days} days",
                "sign_ups": "new sign-ups vs yesterday" if days == 1 else f"new sign-ups vs previous {days} days",
                "widget_rows": rows, "shown": shown, "span": widgets.SPAN}
@@ -103,12 +105,15 @@ def overview(request):
     if reports_ok and "kpis" in shown:
         placed, placed_before = sum(statuses().values()), sum(statuses_before().values())
         returns, returns_before = sum(statuses()[s] for s in back), sum(statuses_before()[s] for s in back)
+        context["pending"] = statuses()[Order.Status.PENDING]
         context["cards"] = {"orders": placed, "orders_change": reports.change(placed, placed_before),
                             "returns": returns, "returns_change": reports.change(returns, returns_before),
                             "joined_change": reports.change(k["new_customers"], joined_before())}
     if reports_ok and "charts" in shown:
         sales = buckets(sales_days(), 31)
-        context["sales_chart"] = charts.combo_chart(sales, title="Revenue (line) and orders (bars) in this period")
+        context["sales_chart"] = charts.period_chart(sales, title="Revenue in this period")
+        context["orders_chart"] = charts.period_chart(sales, "orders", money=False, title="Orders in this period")
+        context["sales_rows"] = [r for r in sales if r["orders"]]
         context["sales_total"] = sum(r["value"] for r in sales)
         context["orders_total"] = sum(r["orders"] for r in sales)
     if "statuses" in shown:
@@ -116,7 +121,7 @@ def overview(request):
         context["status_groups"] = groups
         context["status_donut"] = charts.donut([(r["count"], r["key"], r["label"]) for r in groups["rows"]],
                                                label=f"{groups['total']} orders by status", center=f"{groups['total']:,}",
-                                               sub="Orders", size=156)
+                                               sub="Orders", size=196)
     context["top"] = None
     if "quick" in shown:
         context["actions"] = quick_tiles(user)
@@ -130,10 +135,8 @@ def overview(request):
             quantity__lte=F("low_stock_level"), variant__product__status=Product.Status.ACTIVE).select_related(
             "variant__product", "variant__size", "variant__color").prefetch_related(
             "variant__product__images").order_by("quantity", "id")[:3]
-    if reports_ok and "traffic" in shown:
-        seen = sum(r["value"] for r in visits())
-        context["traffic"] = {"total": seen, "change": reports.change(seen, seen_before()),
-                              "chart": charts.spark(buckets(visits(), 31), "area", str, "Visitors per day")}
+    if reports_ok and "visits" in shown:
+        context["traffic"] = traffic.periods()
     if reports_ok and "growth" in shown:
         growth = reports.customer_growth(start, end)
         context["growth"] = {"total": k["customers"], "joined": k["new_customers"],
@@ -162,10 +165,10 @@ def overview(request):
 def quick_tiles(user):
     """The Quick Actions card. A tile shows only if this person may use it; unbuilt ones say so."""
     from django.urls import reverse
-    tiles = [("Add Product", "plus", "green", "dashboard:product_new", (), "catalog.add_product"),
+    tiles = [("Add Product", "package", "green", "dashboard:product_new", (), "catalog.add_product"),
              ("Create Order", "shopping-cart", "purple", None, (), None),
              ("Add Coupon", "tag", "orange", "dashboard:crud_new", ("coupons",), "orders.add_coupon"),
-             ("Manage Users", "users", "blue", "dashboard:staff", (), nav.SUPER),
+             ("Manage Staff", "user-cog", "blue", "dashboard:staff", (), nav.SUPER),
              ("Upload Banner", "image", "sky", "dashboard:crud_new", ("banners",), "core.add_banner"),
              ("Store Settings", "settings", "violet", "dashboard:settings", (), "dashboard.manage_settings")]
     return [{"label": label, "icon": icon, "tone": tone, "url": reverse(name, args=args) if name else ""}

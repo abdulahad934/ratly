@@ -1,35 +1,24 @@
 import re
 
-from django.db.models import F
-from django.utils import timezone
+from . import traffic
 
-from .models import DailyVisit
-
-SKIP = ("/dashboard/", "/admin/", "/static/", "/media/", "/api/", "/payments/", "/search/suggest/")
-BOTS = re.compile(r"bot|crawl|spider|slurp|preview|monitor|curl|wget|python|headless|lighthouse", re.I)
 UTM = re.compile(r"^[\w\-.]{1,80}$", re.ASCII)
 
 
 class VisitMiddleware:
-    """Counts visitors per day (one count per browser per day, nothing personal stored) for the conversion rate,
-    and remembers which campaign link brought the visitor, so orders can be credited to it."""
+    """Counts page views and visitors (see traffic.py; nothing personal is stored) and remembers which campaign
+    link brought the visitor, so orders can be credited to it."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         response = self.get_response(request)
-        if (request.method != "GET" or request.path.startswith(SKIP) or response.status_code != 200
+        if (request.method != "GET" or request.path.startswith(traffic.SKIP) or response.status_code != 200
                 or not response.get("Content-Type", "").startswith("text/html")):
             return response
-        today = timezone.localdate().isoformat()
-        if request.COOKIES.get("vd") != today and not BOTS.search(request.META.get("HTTP_USER_AGENT", "")):
-            updated = DailyVisit.objects.filter(day=today).update(visitors=F("visitors") + 1)
-            if not updated:
-                _, created = DailyVisit.objects.get_or_create(day=today, defaults={"visitors": 1})
-                if not created:
-                    DailyVisit.objects.filter(day=today).update(visitors=F("visitors") + 1)
-            response.set_cookie("vd", today, max_age=60 * 60 * 26, samesite="Lax", httponly=True)
+        if traffic.is_page_view(request, response):
+            traffic.count(request, response)
         source, campaign = request.GET.get("utm_source", ""), request.GET.get("utm_campaign", "")
         if (source or campaign) and UTM.match(source or "x") and UTM.match(campaign or "x"):
             response.set_cookie("src", f"{source[:60]}|{campaign[:80]}", max_age=60 * 60 * 24 * 30, samesite="Lax",

@@ -27,14 +27,15 @@
     </div>
   </div>
   <nav class="mk-nav" aria-label="Categories" data-nav><div class="mk-wrap mk-nav__row">
-    <ul class="mk-nav__cats" data-nav-cats>
-      {% for c in MENU.tree %}<li><a class="mk-nav__link" href="{{ c.url }}"{% if request.path == c.url %} aria-current="page"{% endif %}>{{ c.label }}</a></li>{% endfor %}
-      {% for c in MENU.links %}<li><a class="mk-nav__link" href="{{ c.url }}"{% if request.get_full_path == c.url %} aria-current="page"{% endif %}>{{ c.name }}</a></li>{% endfor %}
-      {% url 'catalog:sale' as sale_url %}{% if MENU.offers %}<li><a class="mk-nav__link mk-nav__deals" href="{{ sale_url }}"{% if request.path == sale_url %} aria-current="page"{% endif %}>Offers</a></li>{% endif %}
-    </ul>
     <div class="mk-allcats" data-allcats>
       <button type="button" class="mk-nav__link mk-allcats__button" aria-expanded="false" aria-controls="all-categories" data-allcats-button>{% icon "layout-grid" 16 %}All Categories</button>
       <div class="mk-flyout" id="all-categories" data-allcats-panel>{% include "marketplace/_categories.html" with menu_id="fly" %}</div>
     </div>
+    <ul class="mk-nav__cats" data-nav-cats>
+      <li class="mk-nav__menu"><button type="button" class="mk-nav__link" data-open="#menu">{% icon "layout-grid" 16 %}All Categories</button></li>
+      {% for c in MENU.tree %}<li><a class="mk-nav__link" href="{{ c.url }}"{% if request.path == c.url %} aria-current="page"{% endif %}>{{ c.label }}</a></li>{% endfor %}
+      {% for c in MENU.links %}<li><a class="mk-nav__link" href="{{ c.url }}"{% if request.get_full_path == c.url %} aria-current="page"{% endif %}>{{ c.name }}</a></li>{% endfor %}
+      {% url 'catalog:sale' as sale_url %}{% if MENU.offers %}<li><a class="mk-nav__link mk-nav__deals" href="{{ sale_url }}"{% if request.path == sale_url %} aria-current="page"{% endif %}>Offers</a></li>{% endif %}
+    </ul>
   </div></nav>
 </header>

@@ -5,11 +5,12 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, ExpressionWrapper, F, FloatField, Max, OuterRef, Q, Subquery, Sum, When
 from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.http import urlencode
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 from rest_framework import permissions, viewsets
 
@@ -19,7 +20,8 @@ from apps.core.templatetags.store import thumb
 from apps.orders.models import Order, OrderItem
 
 from .forms import ReviewForm
-from .models import Brand, Category, Collection, Color, Product, ProductVariant, Size, StyleFamily
+from .models import (EU_SIZES, Brand, Category, Collection, Color, Product, ProductVariant, Review, Size, StyleFamily,
+                     completed_purchases)
 from .serializers import ProductSerializer
 
 SORTS = {
@@ -43,7 +45,7 @@ def sorts_with_data(products):
         missing.add("sold")
         if not products.filter(pk__in=WishlistItem.objects.values("product")).exists():
             missing.add("popular")
-    if not products.filter(reviews__is_approved=True).exists():
+    if not Review.objects.genuine().filter(product__in=products.order_by().values("pk")).exists():
         missing.add("rating")
     if not products.on_sale().exists():
         missing.add("discount")
@@ -72,9 +74,41 @@ def in_department(slug):
     return Q(category__slug=slug) | Q(category__parent__slug=slug)
 
 
+# What a listing keeps when the shopper clears the filters: the search, the department or subcategory and the sort.
+KEPT = ("q", "cat", "sub", "sort")
+
+
+def active_filters(request, chosen):
+    """The filters in use, in the order of the filter panel, each with a link that removes only that one.
+
+    chosen: (parameter, value, label) for every value in use."""
+    get = request.GET
+
+    def link(query):
+        query.pop("page", None)
+        return f"{request.path}?{query.urlencode()}" if query else request.path
+
+    chips = []
+    for key, value, label in chosen:
+        query = get.copy()
+        if value is None:
+            for name in key.split():
+                query.pop(name, None)
+        else:
+            query.setlist(key, [v for v in query.getlist(key) if v != value])
+        chips.append({"label": label, "url": link(query)})
+    kept = get.copy()
+    for key in list(kept):
+        if key not in KEPT:
+            del kept[key]
+    return chips, link(kept)
+
+
 def listing(request, products, title, intro="", category=None, default_sort="newest", **extra):
     """Shared product listing with filters, sorting and pages."""
+    from apps.marketing.services import catch_up
     from apps.marketplace.selectors import with_sold
+    catch_up()
     get = request.GET
     base = products
     stocked = set()  # departments and subcategories with a published product on this page
@@ -99,6 +133,7 @@ def listing(request, products, title, intro="", category=None, default_sort="new
         products = products.filter(category__slug=slug)
     styles = [s for s in get.getlist("style") if s in StyleFamily.values]
     materials = [m for m in get.getlist("material") if m in Product.Material.values]
+    cuts = [c for c in get.getlist("cut") if c in Product.Cut.values]
     brands = [b for b in get.getlist("brand") if b.isdecimal()]
     if styles:
         products = products.filter(category__style__in=styles)
@@ -106,6 +141,8 @@ def listing(request, products, title, intro="", category=None, default_sort="new
         products = products.filter(upper_material__in=materials)
     if brands:
         products = products.filter(brand__in=brands)
+    if cuts:
+        products = products.filter(cut__in=cuts)
     # Size, colour and stock must match on one and the same option, and that option must be in stock.
     sizes = [s for s in get.getlist("size") if s.isdecimal()]
     colors = [c for c in get.getlist("color") if c.isdecimal()]
@@ -129,25 +166,58 @@ def listing(request, products, title, intro="", category=None, default_sort="new
     sort = get.get("sort") if get.get("sort") in SORTS else default_sort
     page = Paginator(products.order_by(*SORTS[sort][1]), 12).get_page(get.get("page"))
     ids = base.order_by().values("pk")
-    facts = list(base.order_by().values_list("category__style", "upper_material").distinct())
-    used_styles, used_materials = ({row[n] for row in facts} for n in (0, 1))
+    facts = list(base.order_by().values_list("category__style", "upper_material", "cut").distinct())
+    used_styles, used_materials, used_cuts = ({row[n] for row in facts} for n in (0, 1, 2))
     sorts = sorts_with_data(base)
     if sort not in dict(sorts):
         sorts.append((sort, SORTS[sort][0]))
     if current:
         title, intro = current.name, current.description
+    # Footwear: always EU 37 to 44, the ones nobody here has in stock shown as unavailable. Other products: their sizes.
+    stocked = set(Size.objects.filter(productvariant__product__in=ids, productvariant__inventory__quantity__gt=0)
+                  .values_list("pk", flat=True))
+    if Product.objects.filter(pk__in=ids).footwear().exists():
+        all_sizes = sorted(Size.objects.filter(name__in=EU_SIZES), key=lambda s: int(s.name))
+    else:
+        all_sizes = list(Size.objects.filter(productvariant__product__in=ids).distinct())
+        stocked |= {s.pk for s in all_sizes}
+    all_colors = Color.objects.filter(productvariant__product__in=ids).distinct()
+    all_brands = Brand.objects.filter(products__in=ids).distinct()
+    chosen = [(key, None, label) for key, label in (("new", "New in"), ("sale", "On offer"), ("stock", "In stock only"),
+                                                    ("wholesale", "Wholesale"), ("dropship", "Dropshipping"))
+              if get.get(key)]
+    if low is not None or high is not None:
+        from apps.core.templatetags.store import bdt
+        label = (f"{bdt(low)} to {bdt(high)}" if low is not None and high is not None
+                 else f"From {bdt(low)}" if low is not None else f"Up to {bdt(high)}")
+        chosen.append(("min max", None, f"Price: {label}"))
+    named = dict(StyleFamily.choices)
+    chosen += [("style", v, named[v]) for v in styles]
+    names = dict(Size.objects.filter(pk__in=sizes).values_list("pk", "name"))
+    chosen += [("size", v, f"EU {names[int(v)]}") for v in sizes if int(v) in names]
+    names = dict(Color.objects.filter(pk__in=colors).values_list("pk", "name"))
+    chosen += [("color", v, names[int(v)]) for v in colors if int(v) in names]
+    names = dict(Brand.objects.filter(pk__in=brands).values_list("pk", "name"))
+    chosen += [("brand", v, names[int(v)]) for v in brands if int(v) in names]
+    named = dict(Product.Cut.choices)
+    chosen += [("cut", v, named[v]) for v in cuts]
+    named = dict(Product.Material.choices)
+    chosen += [("material", v, named[v]) for v in materials]
+    if rating:
+        chosen.append(("rating", None, f"{rating} stars and up"))
+    chips, clear_url = active_filters(request, chosen)
     return render(request, "catalog/list.html", {
         "title": title, "intro": intro, "category": category, "current": current, "children": children,
         "departments": departments, "page": page, "sorts": sorts, "sort": sort,
-        "all_sizes": Size.objects.filter(productvariant__product__in=ids).distinct(),
-        "all_colors": Color.objects.filter(productvariant__product__in=ids).distinct(),
-        "all_brands": Brand.objects.filter(products__in=ids).distinct(),
+        "all_sizes": all_sizes, "stocked_sizes": stocked, "all_colors": all_colors, "all_brands": all_brands,
+        "active_filters": chips, "clear_url": clear_url,
         "all_styles": [c for c in StyleFamily.choices if c[0] in used_styles],
         "all_materials": [c for c in Product.Material.choices if c[0] in used_materials],
+        "all_cuts": [c for c in Product.Cut.choices if c[0] in used_cuts],  # only once products have a height
         "has_ratings": "rating" in dict(sorts),
         "chosen_sizes": sizes, "chosen_colors": colors, "chosen_brands": brands, "chosen_styles": styles,
-        "chosen_materials": materials, "chosen_rating": rating, "ratings": RATINGS,
-        "filter_count": sum(map(len, (sizes, colors, brands, styles, materials))) + bool(rating) + sum(
+        "chosen_materials": materials, "chosen_cuts": cuts, "chosen_rating": rating, "ratings": RATINGS,
+        "filter_count": sum(map(len, (sizes, colors, brands, styles, materials, cuts))) + bool(rating) + sum(
             bool(get.get(k)) for k in ("min", "max", "stock", "sale", "new", "wholesale", "dropship")),
         "highest": base.aggregate(m=Max("price"))["m"], **extra,
     })
@@ -170,7 +240,13 @@ def category(request, slug):
         return listing(request, Product.objects.visible().footwear(), title or "All footwear")
     if cat is None:
         raise Http404
-    products = Product.objects.visible().filter(Q(category=cat) | Q(category__parent=cat))
+    products = Q(category=cat) | Q(category__parent=cat)
+    styles = set(cat.children.filter(is_active=True).values_list("style", flat=True))
+    if cat.needs_size and len(styles) == 1 and "" not in styles:
+        # A department of one style family (Sneakers) is that family's full catalogue: its sneakers in Men or
+        # Women too.
+        products |= Q(category__style__in=styles)
+    products = Product.objects.visible().filter(products)
     return listing(request, products, cat.name, cat.description, cat)
 
 
@@ -259,7 +335,20 @@ def search(request):
 
 
 def has_received(user, product):
-    return OrderItem.objects.filter(order__user=user, order__status=Order.Status.DELIVERED, product=product).exists()
+    return completed_purchases().filter(order__user=user, product=product).exists()
+
+
+def review_states(user, products):
+    """{product id: "can" | "pending" | "published"} for a signed-in customer: "can" when a delivered order of
+    theirs holds the product (kept, not returned) and they have not reviewed it yet; otherwise the state of their
+    review. Products they cannot review are left out."""
+    if not user.is_authenticated:
+        return {}
+    ids = {p.pk for p in products}
+    states = {pk: "published" if approved else "pending" for pk, approved in
+              Review.objects.filter(user=user, product__in=ids).values_list("product", "is_approved")}
+    bought = set(completed_purchases().filter(order__user=user, product__in=ids).values_list("product", flat=True))
+    return {**{pk: "can" for pk in bought if pk not in states}, **states}
 
 
 def days_range(text):
@@ -268,9 +357,11 @@ def days_range(text):
     return (numbers[0], numbers[-1]) if numbers else None
 
 
-def product_context(product):
-    """What the buy form needs: options, per-option stock, price and photo, and the price tiers."""
-    variants = list(product.variants.all())
+def product_context(product, variants=None):
+    """What the buy form needs: options, per-option stock, price and photo, and the price tiers.
+    variants: only these of the product's options (the size picker of the product cards); by default the ones sold
+    online (footwear in EU 37 to 44)."""
+    variants = product.sold_variants() if variants is None else variants
     from apps.marketing.models import Promotion, PromotionItem
     flash = (PromotionItem.objects.filter(product=product, promotion__is_flash=True,
                                           promotion__status=Promotion.Status.RUNNING)
@@ -281,12 +372,12 @@ def product_context(product):
             for v in variants]
     tiers = [[product.moq, str(product.current_price)]] + [
         [t.min_quantity, str(t.price)] for t in product.tiers if t.min_quantity > product.moq]
-    groups = product.option_groups()
+    groups = product.option_groups(variants)
     # A product with one plain option needs no picker.
     if len(variants) == 1 and not variants[0].options:
         groups = []
     return {
-        "product": product, "in_stock": any(v["stock"] > 0 for v in data), "sizes_missing": len(unsized) == len(variants) > 0, "flash_ends": flash, "option_groups": groups,
+        "product": product, "variants": variants, "in_stock": any(v["stock"] > 0 for v in data), "sizes_missing": len(unsized) == len(variants) > 0, "flash_ends": flash, "option_groups": groups,
         "variants_json": json.dumps(data, separators=(",", ":")),
         "tiers_json": json.dumps(tiers, separators=(",", ":")),
     }
@@ -318,14 +409,15 @@ def remember_viewed(request, product):
 
 
 def product(request, slug):
+    from apps.marketing.services import catch_up
     from apps.marketplace.selectors import with_sold
+    catch_up()
     item = get_object_or_404(with_sold(Product.objects.visible().for_cards()).prefetch_related(
         "specs", "certificates", "shipping_options", "variants__image"), slug=slug)
     remember_viewed(request, item)
     related = Product.objects.visible().for_cards().exclude(pk=item.pk)
     main = item.main_category
     user = request.user
-    reviewed = user.is_authenticated and item.reviews.filter(user=user).exists()
     specs = list(item.specs.all())
     first = {}
     for n, spec in enumerate(specs):
@@ -336,11 +428,10 @@ def product(request, slug):
         "delivery": delivery_rows(item),
         "related": related.filter(Q(category=main) | Q(category__parent=main)).annotate(near=Case(
             When(category=item.category_id, then=0),
-            When(category__style=item.category.style or "-", then=1), default=2)).order_by("near", "-created_at", "-id")[:6],
+            When(category__style=item.category.style or "-", then=1), default=2)).order_by("near", "-created_at", "-id")[:4],
         "chart": item.chart(), "facts": item.facts,
-        "reviews": item.reviews.filter(is_approved=True).select_related("user")[:30],
-        "rating": item.rating_summary(), "reviewed": reviewed,
-        "review_form": ReviewForm() if user.is_authenticated and not reviewed and has_received(user, item) else None,
+        "reviews": item.reviews.genuine().select_related("user")[:30],
+        "rating": item.rating_summary(), "review_state": review_states(user, [item]).get(item.pk),
     })
 
 
@@ -349,9 +440,26 @@ def quick_view(request, slug):
     return render(request, "catalog/_quick_view.html", product_context(item))
 
 
+def size_picker(request, slug):
+    """Add to Cart and Buy Now on a product card: EU 37 to 44 of this product, with the stock as it is now."""
+    item = get_object_or_404(Product.objects.visible().for_cards(), slug=slug)
+    variants = [v for v in item.sold_variants() if v.size_id or not item.needs_size]
+    context = product_context(item, variants)
+    # A choice with one answer that every option shares (a single colour) is not asked.
+    context["option_groups"] = [
+        (name, values) for name, values in context["option_groups"]
+        if name == "Size" or len(values) > 1 or not all(name in dict(v.options) for v in variants)]
+    context["variant"] = variants[0] if len(variants) == 1 and not context["option_groups"] else None
+    context["sold_out"] = any(v.stock < 1 for v in variants)
+    context["buying"] = request.GET.get("do") == "buy"
+    return render(request, "catalog/_size_picker.html", context)
+
+
 @require_POST
 @login_required
 def add_review(request, slug):
+    """The one review form, opened from My Orders and from the product's Reviews tab. The server decides: only a
+    customer whose own delivered order holds this product, once per product; staff approve before it is published."""
     item = get_object_or_404(Product.objects.visible(), slug=slug)
     form = ReviewForm(request.POST)
     if not has_received(request.user, item):
@@ -360,11 +468,20 @@ def add_review(request, slug):
         messages.info(request, "You have already reviewed this product.")
     elif form.is_valid():
         form.instance.product, form.instance.user = item, request.user
-        form.save()
-        messages.success(request, "Thank you. Your review will appear once it has been approved.")
+        try:
+            with transaction.atomic():
+                form.save()
+        except IntegrityError:  # the same review sent twice at once
+            messages.info(request, "You have already reviewed this product.")
+        else:
+            messages.success(request, "Thank you. Your review is waiting for approval and will appear once it has "
+                                      "been checked.")
     else:
-        messages.error(request, "Please choose a rating and write a short review.")
-    return redirect(item)
+        messages.error(request, "Please choose a star rating and write a short review.")
+    back = request.POST.get("next", "")
+    if url_has_allowed_host_and_scheme(back, {request.get_host()}, require_https=request.is_secure()):
+        return redirect(back)
+    return redirect(item.get_absolute_url() + "#reviews")
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):

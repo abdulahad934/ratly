@@ -11,13 +11,13 @@ WIDGETS = [
     ("orders", "Recent Orders", 9, "orders.view_order"),
     ("top", "Top Selling Products", 6, "dashboard.view_reports"),
     ("low_stock", "Inventory Alert", 5, "catalog.view_inventory"),
-    ("traffic", "Traffic Overview", 5, "dashboard.view_reports"),
     ("growth", "Customer Growth", 5, "dashboard.view_reports"),
     ("conversion", "Conversion Rate", 5, "dashboard.view_reports"),
     ("channels", "Revenue by Channel", 5, "dashboard.view_reports"),
     ("activity", "Live order activity", 10, "orders.view_order"),
+    ("visits", "Website Traffic", 20, "dashboard.view_reports"),
 ]
-HIDDEN_AT_FIRST = {"activity"}  # available from Customise, off until someone turns it on
+HIDDEN_AT_FIRST = {"growth", "conversion", "channels", "activity"}  # available from Customise, off until someone turns it on
 KEYS = [w[0] for w in WIDGETS]
 
 

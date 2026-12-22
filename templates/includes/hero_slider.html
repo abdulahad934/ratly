@@ -7,6 +7,7 @@
         {% if s.mobile_image %}<source media="(max-width: 650px)" srcset="{{ s.mobile_image.url }}">{% endif %}
         <img class="hs-scene__photo" src="{{ s.image.url }}" alt="" draggable="false" decoding="async"{% if forloop.first %} fetchpriority="high"{% else %} fetchpriority="low"{% endif %}>
       </picture>
+      {% if s.draft %}<em class="st-draft st-draft--hero">Preview only: {{ s.draft }}</em>{% endif %}
       {% if s.product_image %}<img class="hs-product" src="{{ s.product_image.url }}" srcset="{{ s.product_image|thumb:700 }} 700w, {{ s.product_image.url }} 1400w" sizes="(max-width: 650px) 88vw, 47vw" alt="" draggable="false" decoding="async"{% if not forloop.first %} fetchpriority="low"{% endif %}>{% endif %}
       {% if s.text_tone == "none" %}<a class="hs-cover" href="{{ s.link }}" aria-label="{{ s.title }}" draggable="false"></a>
       {% else %}<div class="hs-copy">

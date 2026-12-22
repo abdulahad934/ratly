@@ -224,7 +224,8 @@ def damages(request):
     if source in DamageRecord.Source.values:
         found = found.filter(source=source)
     return records(
-        request, active="damages", title="Damaged goods", queryset=found,
+        request, active="damages", title="Damaged goods",
+        empty="No damaged stock recorded.", queryset=found,
         columns=[("When", None, ""), ("Product option", None, ""), ("Qty", None, "r"), ("Source", None, ""),
                  ("Warehouse", None, ""), ("Value at cost", None, "r"), ("Note", None, "")],
         row=lambda d: [d.created_at, variant_label(d.variant), d.quantity, d.get_source_display(), d.warehouse.name,
@@ -247,7 +248,8 @@ def purchases(request):
     if supplier.isdecimal():
         found = found.filter(supplier_id=supplier)
     return records(
-        request, active="purchases", title="Purchase orders", queryset=found,
+        request, active="purchases", title="Purchase orders",
+        empty="No purchase orders yet.", queryset=found,
         columns=[("Number", None, ""), ("Supplier", None, ""), ("Warehouse", None, ""), ("Status", None, ""),
                  ("Expected", None, ""), ("Total", None, "r")],
         row=lambda p: [link(p.number, reverse("dashboard:purchase", args=[p.pk])), p.supplier.name, p.warehouse.name,

@@ -8,7 +8,7 @@
   <div class="two">
     <div>
       {% if order.status == "awaiting_payment" %}<div class="notice"><p>Your items are reserved. Complete the payment with {{ order.get_payment_method_display }} to confirm your order.</p><form class="actions" method="post" action="{% url 'payments:pay' order.token %}">{% csrf_token %}<button class="btn">Pay {{ order.total|bdt }}</button></form></div>{% endif %}
-      {% for item in order.items.all %}<div class="line line--small"><span>{% with i=item.product.primary_image %}{% if i %}<img src="{{ i.image|thumb:200 }}" alt="">{% endif %}{% endwith %}</span><div><h3>{{ item.name }}</h3><p class="muted">{% if item.options %}{{ item.options }}, {% endif %}quantity {{ item.quantity }}</p></div><span class="price">{{ item.line_total|bdt }}</span></div>{% endfor %}
+      {% for item, review in lines %}<div class="line line--small"><span>{% with i=item.product.primary_image %}{% if i %}<img src="{{ i.image|thumb:200 }}" alt="">{% endif %}{% endwith %}</span><div><h3>{{ item.name }}</h3><p class="muted">{% if item.options %}{{ item.options }}, {% endif %}quantity {{ item.quantity }}</p>{% include "catalog/_review_button.html" with state=review product=item.product next=request.get_full_path %}</div><span class="price">{{ item.line_total|bdt }}</span></div>{% endfor %}
       <h2 style="font-size:26px;margin:38px 0 10px">Updates</h2><ul class="events">{% for e in events %}<li><span>{{ e.text }}</span><span class="muted">{{ e.created_at|date:"j M, g:i A" }}</span></li>{% endfor %}</ul>
     </div>
     <aside class="summary"><h2>Details</h2>
@@ -18,4 +18,5 @@
     </aside>
   </div>
 </div>
+{% if can_review %}{% include "catalog/_review_dialog.html" %}{% endif %}
 {% endblock %}

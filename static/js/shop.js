@@ -28,6 +28,40 @@
   $$("dialog").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d) d.close(); }));
   function closeDialogs() { $$("dialog[open]").forEach((d) => d.close()); }
 
+  /* ---------- Size picker of the product cards: one popup for Add to Cart and Buy Now ----------
+     The card's button is remembered by asking the server for the matching popup; its form is an ordinary buy form. */
+  const picker = $("#size-picker");
+  const pausePhotos = (on) => document.dispatchEvent(new CustomEvent("shop:pause", { detail: on }));
+  addEventListener("pagehide", () => picker.close());  // Back from checkout shows the page, not the old popup
+  picker.addEventListener("close", () => pausePhotos(false));  // the browser gives focus back to the card's button
+  async function openPicker(card, button, doing = "") {
+    if (card.dataset.busy) return;
+    card.dataset.busy = "1";
+    try {
+      const response = await fetch(`${card.dataset.pick}?do=${doing || button?.dataset.do || "cart"}`);
+      if (!response.ok) throw new Error();
+      const body = $("[data-picker-body]", picker);
+      body.innerHTML = await response.text();
+      $$("form[data-buy]", body).forEach(setupOptions);
+      closeDialogs();
+      button?.focus({ preventScroll: true });  // Safari does not focus a pressed button, and focus returns to it later
+      picker.showModal();
+      pausePhotos(true);
+      ($("input[data-group]:not(:disabled):not(:checked)", body) || $(".picker__go", body) || $("[data-close]", picker)).focus();
+    } catch { location.href = card.action; } finally { delete card.dataset.busy; }
+  }
+
+  /* Back from Log In after Buy Now on a card: open that product's size picker again, set for Buy Now. */
+  (function resumeBuy() {
+    const url = new URL(location.href), pick = url.searchParams.get("buy") || "";
+    if (!pick) return;
+    url.searchParams.delete("buy");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    if (!/^\/product\/[\w-]+\/size\/$/.test(pick)) return;  // only this shop's own size pickers
+    const card = document.querySelector(`form[data-pick="${pick}"]`) || { dataset: { pick }, action: pick.replace(/size\/$/, "") };
+    openPicker(card, null, "buy");
+  })();
+
   async function openBag(html) {
     const body = $("[data-bag-body]");
     if (!html) {
@@ -51,11 +85,7 @@
       form.append(box);
     }
     box.textContent = text;
-    const list = form.elements.variant;
-    if (list && list.tagName === "SELECT") list.toggleAttribute("aria-invalid", Boolean(text));
   }
-  // Our own message replaces the browser's bubble (market.js does the same for cards loaded later).
-  $$("[data-card-buy]").forEach((form) => { form.noValidate = true; });
   document.addEventListener("change", (e) => {
     const form = e.target.closest('form[data-cart="add"]');
     if (form) buyError(form);
@@ -68,8 +98,8 @@
     get(key) { try { return sessionStorage.getItem("add:" + key); } catch { return null; } },
     set(key, token) { try { token ? sessionStorage.setItem("add:" + key, token) : sessionStorage.removeItem("add:" + key); } catch { /* private mode */ } },
   };
-  function addToken(form) {
-    const key = `${form.elements.variant.value}:${form.elements.quantity.value}`;
+  function addToken(form, buying) {
+    const key = `${buying ? "buy:" : ""}${form.elements.variant.value}:${form.elements.quantity.value}`;
     if (form.dataset.addKey !== key) {
       form.dataset.addKey = key;
       form.dataset.addToken = guestAdds.get(key) || Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -79,7 +109,7 @@
 
   async function post(form, submitter) {
     const data = new FormData(form);
-    if (form.dataset.cart === "add") data.set("add_token", addToken(form));
+    if (form.dataset.cart === "add") data.set("add_token", addToken(form, submitter?.name === "buy_now"));
     if (submitter && submitter.name) data.set(submitter.name, submitter.value);
     const response = await fetch(form.action, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } });
     if (!response.ok) throw new Error("Request failed");
@@ -95,7 +125,17 @@
     if (!el) return;
     if (el.matches("[data-close]")) el.closest("dialog").close();
     else if (el.matches("[data-open]")) { e.preventDefault(); closeDialogs(); $(el.dataset.open).showModal(); }
-    else if (el.matches("[data-open-bag]") && !$("[data-cart-page]")) {
+    else if (el.matches("[data-review]") && $("#review-dialog")) {
+      // Write a review (My Orders and the product's Reviews tab): the one shared form, set up for this product.
+      const dialog = $("#review-dialog"), form = $("form", dialog);
+      form.reset();
+      form.action = el.dataset.review;
+      form.elements.next.value = el.dataset.reviewNext || location.pathname;
+      $("[data-review-product]", dialog).textContent = el.dataset.reviewName;
+      closeDialogs();
+      dialog.showModal();
+      $("input[name=rating]", dialog).focus();
+    } else if (el.matches("[data-open-bag]") && !$("[data-cart-page]")) {
       e.preventDefault();
       openBag().catch(() => { location.href = el.href; });
     } else if (el.matches("[data-quick]")) {
@@ -126,14 +166,20 @@
   document.addEventListener("submit", async (e) => {
     const form = e.target;
     if (form.dataset.confirm && !confirm(form.dataset.confirm)) { e.preventDefault(); return; }
-    if (!form.matches("[data-cart], [data-wish]")) return;
-    e.preventDefault();
-    if (form.matches("[data-card-buy]") && !form.elements.variant.value) {
-      const list = form.elements.variant;
-      buyError(form, /size/i.test(list.getAttribute("aria-label")) ? "Please choose a size first." : "Please choose an option first.");
-      list.focus();
+    if (form.matches("[data-pick]")) {
+      e.preventDefault();
+      if (e.submitter?.dataset.do === "buy" && $("#auth-popup")?.showModal) {
+        // Buy Now by a guest: Log In or Sign Up first, then this page opens the size picker again (resumeBuy below).
+        const next = new URL(location.href);
+        next.searchParams.set("buy", form.dataset.pick);
+        document.dispatchEvent(new CustomEvent("auth:open", { detail: { panel: "login", next: next.pathname + next.search } }));
+        return;
+      }
+      openPicker(form, e.submitter);
       return;
     }
+    if (!form.matches("[data-cart], [data-wish]")) return;
+    e.preventDefault();
     if (form.matches("[data-buy]") && !form.elements.variant.value) {
       const open = $$("fieldset.pick", form).find((set) => !$("input:checked", set));
       const group = open && $("input[data-group]", open);
@@ -142,8 +188,9 @@
       if (group) (($("input:not(:disabled)", open)) || group).focus();
       return;
     }
-    // Buy now: a normal form post (with buy_now), so the server adds the item and opens checkout.
-    if (e.submitter && e.submitter.name === "buy_now") {
+    // Buy now: a normal form post (with buy_now), so the server adds the item and opens checkout. A guest's Buy Now
+    // goes through fetch instead: the item is kept and the Log In / Sign Up popup opens, then on to checkout.
+    if (e.submitter && e.submitter.name === "buy_now" && !form.matches("[data-picker]") && !$("#auth-popup")?.showModal) {
       const flag = document.createElement("input");
       flag.type = "hidden"; flag.name = "buy_now"; flag.value = "1";
       form.append(flag);
@@ -165,6 +212,11 @@
         return;
       }
       setCount("cart", result.count);
+      if (result.checkout) {  // Buy Now in the size picker: on to checkout; Back and Buy Now again adds nothing twice
+        guestAdds.set(form.dataset.addKey, form.dataset.addToken);
+        location.assign(result.checkout);
+        return;
+      }
       if (result.redirect) {  // guest: saved on the server; now Log In, in the popup or (without one) on its page
         guestAdds.set(form.dataset.addKey, form.dataset.addToken);
         if ($("#auth-popup")?.showModal) {
@@ -267,9 +319,13 @@
       const stockBox = $("[data-stock]", form);
       if (stockBox && match) stockBox.textContent = match.stock > 0 ? `${match.stock.toLocaleString("en")} ${form.dataset.unit}${match.stock === 1 ? "" : "s"} available` : "Out of stock";
       form.dispatchEvent(new CustomEvent("shop:priced", { bubbles: true, detail: { quantity: n, unit, price: taka(unit), sku: match ? match.sku : "" } }));
-      if (match && match.img && match.img !== lastPhoto) {
-        lastPhoto = match.img;
-        form.dispatchEvent(new CustomEvent("shop:photo", { bubbles: true, detail: { src: match.img } }));
+      // The chosen option's photo; before every group is chosen (a colour picked, no size yet), the photo all the
+      // variants that fit the choice so far share.
+      const fitting = match ? [match] : Object.values(choice).some((v) => v !== null) ? variants.filter((v) => fits(v, choice)) : [];
+      const photo = fitting.length && fitting.every((v) => v.img === fitting[0].img) ? fitting[0].img : "";
+      if (photo && photo !== lastPhoto) {
+        lastPhoto = photo;
+        form.dispatchEvent(new CustomEvent("shop:photo", { bubbles: true, detail: { src: photo } }));
       }
     }
     form.addEventListener("change", refresh);

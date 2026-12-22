@@ -1,4 +1,4 @@
-/* AVENZO marketplace: All categories flyout, homepage search tabs and the Load more grid. */
+/* Marketplace: All categories flyout, homepage search tabs and the Load more grid. */
 (() => {
   const $ = (s, root = document) => root.querySelector(s);
   const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -116,10 +116,110 @@
     });
   }
 
+  /* ---------- Photo galleries: product cards (manual) and collection tiles (take turns) ----------
+     Every [data-loop] has its own track, so one never moves another. A swipe (or a drag with the mouse) moves only that
+     track. Product cards ([data-loop="manual"]) move only when the shopper asks: their arrows, shown when there are two
+     or more photos, or a swipe. Collection tiles scroll by themselves at their own pace (data-loop-every, 5 seconds by default). A copy of the first photo at the
+     end lets the gallery go round without running back. Nothing moves by itself while the pointer, a finger or keyboard
+     focus is on it, while the size picker is open, out of view, in a hidden tab, or with reduced motion. */
+  const EVERY = 5000;
+  // The pace staff set in Banners & Sliders (milliseconds on the element), kept between 2 and 30 seconds.
+  const pace = (value) => { const ms = Number(value); return ms >= 2000 && ms <= 30000 ? ms : EVERY; };
+  const clocks = new Set();
+  let picking = false;
+  const inView = new IntersectionObserver((entries) => entries.forEach((e) => e.target.seen(e.isIntersecting)), { threshold: 0.4 });
+  function loopPhotos(box) {
+    const track = $("[data-loop-track]", box);
+    if (!track || track.seen || track.children.length < 2) return;
+    const manual = box.dataset.loop === "manual", steps = $$("[data-loop-step]", box), every = pace(box.dataset.loopEvery);
+    let timer = 0, settling = 0, seen = false, hover = false, focus = false, touch = false, own = false, drag = null;
+    const copy = track.firstElementChild.cloneNode(true);
+    $("img", copy)?.removeAttribute("loading");
+    track.append(copy);
+    const at = () => Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
+    const move = (index) => track.scrollTo({ left: index * track.clientWidth, behavior: reduced.matches ? "instant" : "smooth" });
+    const photos = () => track.children.length - (copy.isConnected ? 1 : 0);
+    const arrows = () => steps.forEach((b) => { b.hidden = photos() < 2; });
+    const sync = () => {
+      clearTimeout(timer);
+      if (!manual && seen && !hover && !focus && !touch && !picking && !document.hidden && !reduced.matches) timer = setTimeout(step, every);
+    };
+    steps.forEach((b) => b.addEventListener("click", (e) => {
+      e.preventDefault();
+      track.seen(true);  // load the other photos now if they are not loaded yet
+      let i = at();
+      if (Number(b.dataset.loopStep) > 0) return move(i + 1 >= photos() && !copy.isConnected ? 0 : i + 1);
+      if (i === 0) {  // from the first photo back to the last: jump to the copy of the first, then step back
+        if (!copy.isConnected) return move(photos() - 1);
+        i = photos();
+        track.scrollTo({ left: i * track.clientWidth, behavior: "instant" });
+      }
+      move(i - 1);
+    }));
+    function step() {
+      const img = $("img", track.children[at() + 1] || copy);
+      if (img && img.complete && img.naturalWidth) { own = true; move(at() + 1); }  // a photo still loading waits a turn
+      sync();
+    }
+    const settle = () => {
+      if (drag || touch) return;
+      if (track.children[at()] === copy) track.scrollTo({ left: 0, behavior: "instant" });
+      track.classList.remove("is-dragging");
+      if (!own) sync();  // a swipe starts the 5 seconds again
+      own = false;
+    };
+    const soon = () => { clearTimeout(settling); settling = setTimeout(settle, 160); };
+    track.addEventListener("scroll", soon, { passive: true });
+    track.seen = (now) => {
+      seen = now;
+      if (now) $$("img[data-src]", track).forEach((img) => {
+        img.addEventListener("error", () => { img.closest(".loop__slide").remove(); if (track.children.length < 3) copy.remove(); arrows(); });
+        img.src = img.dataset.src;
+        delete img.dataset.src;
+      });
+      sync();
+    };
+    box.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { hover = true; sync(); } });
+    box.addEventListener("pointerleave", () => { hover = false; sync(); });
+    box.addEventListener("focusin", (e) => { focus = e.target.matches(":focus-visible"); sync(); });
+    box.addEventListener("focusout", () => { focus = false; sync(); });
+    box.addEventListener("touchstart", () => { touch = true; sync(); }, { passive: true });
+    ["touchend", "touchcancel"].forEach((type) => box.addEventListener(type, () => { touch = false; soon(); sync(); }, { passive: true }));
+    // Mouse: drag the photos sideways; a drag is not a click on the link
+    let dragged = false;
+    track.addEventListener("pointerdown", (e) => {
+      dragged = false;
+      if (e.pointerType === "mouse" && e.button === 0) drag = { id: e.pointerId, x: e.clientX, left: track.scrollLeft, from: at() };
+    });
+    track.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      if (!dragged && Math.abs(dx) > 6) { dragged = true; track.classList.add("is-dragging"); track.setPointerCapture(drag.id); }
+      if (dragged) track.scrollLeft = drag.left - dx;
+    });
+    const drop = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x, from = drag.from;
+      drag = null;
+      if (dragged) { move(Math.max(0, from + (Math.abs(dx) > 40 ? -Math.sign(dx) : 0))); soon(); }
+    };
+    track.addEventListener("pointerup", drop);
+    track.addEventListener("pointercancel", drop);
+    box.addEventListener("click", (e) => { if (dragged) { e.preventDefault(); dragged = false; } }, true);
+    clocks.add(sync);
+    inView.observe(track);
+    arrows();
+  }
+  $$("[data-loop]").forEach(loopPhotos);
+  const syncAll = () => clocks.forEach((sync) => sync());
+  document.addEventListener("shop:pause", (e) => { picking = e.detail; syncAll(); });
+  document.addEventListener("visibilitychange", syncAll);
+  reduced.addEventListener("change", syncAll);
+
   /* ---------- Load more (works as a normal link without JavaScript) ----------
      The next page is added to this section's own grid. A product already on the page is never added twice.
-     Their photo sliders, Add to cart, options and wishlist work through the
-     document-wide listeners above and in shop.js. */
+     Their photos start taking turns too; Add to Cart, Buy Now and wishlist work through the document-wide
+     listeners in shop.js. */
   document.addEventListener("click", async (e) => {
     const more = e.target.closest("[data-more]");
     if (!more) return;
@@ -141,7 +241,7 @@
       const y = scrollY;
       grid.append(...cards);
       if (status) status.textContent = `${cards.length} more product${cards.length === 1 ? "" : "s"} loaded.`;
-      cards.forEach((card) => $$("[data-card-buy]", card).forEach((form) => { form.noValidate = true; }));
+      cards.forEach((card) => $$("[data-loop]", card).forEach(loopPhotos));
       if (cards[0]) $("h3 a", cards[0])?.focus({ preventScroll: true });
       if (next) { more.href = next.getAttribute("href"); more.innerHTML = label; more.removeAttribute("aria-busy"); }
       else {
@@ -163,54 +263,72 @@
         bar.firstElementChild.style.transform = `translateX(${(track.scrollLeft / track.scrollWidth) * 100}%) scaleX(${track.clientWidth / track.scrollWidth})`;
       }
     };
+    const clock = "rowAutoplay" in scroller.dataset ? rowClock(scroller, track) : () => {};
     buttons.forEach((b) => b.addEventListener("click", () => {
       track.scrollBy({ left: Number(b.dataset.scroll) * track.clientWidth * 0.8, behavior: reduced.matches ? "auto" : "smooth" });
+      clock();  // the 5 seconds start again after a press
     }));
+    track.addEventListener("keydown", (e) => {  // arrow keys on the focused row
+      if (e.target !== track || e.altKey || e.ctrlKey || e.metaKey) return;
+      const page = track.clientWidth * 0.8;
+      const to = { ArrowLeft: track.scrollLeft - page, ArrowRight: track.scrollLeft + page, Home: 0, End: track.scrollWidth }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      track.scrollTo({ left: to, behavior: reduced.matches ? "auto" : "smooth" });
+    });
     track.addEventListener("scroll", update, { passive: true });
     addEventListener("resize", update);
     update();
   });
+
+  /* ---------- A row that moves by itself (New Arrivals and Offers, [data-row-autoplay]) ----------
+     At the pace staff set (data-row-autoplay, in milliseconds; 5 seconds by default) the row moves on by one card; after the last card it goes back to the first. It waits while the
+     pointer is over the row, keyboard focus is in it, a finger is on it, the size picker is open, the row is out of
+     view or the tab is hidden, and never moves by itself with reduced motion. Returns the function that restarts it. */
+  function rowClock(section, track) {
+    const every = pace(section.dataset.rowAutoplay);
+    let timer = 0, seen = false, hover = false, focus = false, touch = false;
+    const step = () => {
+      const card = track.firstElementChild;
+      if (card) {
+        const width = card.getBoundingClientRect().width + (parseFloat(getComputedStyle(track).columnGap) || 0);
+        const end = track.scrollWidth - track.clientWidth;
+        const next = track.scrollLeft >= end - 2 ? 0 : Math.min(end, (Math.round(track.scrollLeft / width) + 1) * width);
+        track.scrollTo({ left: next, behavior: "smooth" });
+      }
+      sync();
+    };
+    function sync() {
+      clearTimeout(timer);
+      if (seen && !hover && !focus && !touch && !picking && !document.hidden && !reduced.matches
+          && track.scrollWidth > track.clientWidth + 2) timer = setTimeout(step, every);
+    }
+    section.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { hover = true; sync(); } });
+    section.addEventListener("pointerleave", () => { hover = false; sync(); });
+    section.addEventListener("focusin", (e) => { focus = e.target.matches(":focus-visible"); sync(); });
+    section.addEventListener("focusout", () => { focus = false; sync(); });
+    track.addEventListener("touchstart", () => { touch = true; sync(); }, { passive: true });
+    ["touchend", "touchcancel"].forEach((type) => track.addEventListener(type, () => { touch = false; sync(); }, { passive: true }));
+    new IntersectionObserver(([e]) => { seen = e.isIntersecting; sync(); }, { threshold: 0.3 }).observe(track);
+    clocks.add(sync);
+    return sync;
+  }
 })();
 
-/* ---------- Messages: new messages appear while a conversation is open; the header badge stays current ---------- */
+/* ---------- Messages: the unread number in the header and the account menu (the open chat itself is chat.js) ---------- */
 (() => {
-  const chat = document.querySelector("[data-chat]");
-  const visible = () => document.visibilityState === "visible";
-  if (chat) {
-    chat.lastElementChild?.scrollIntoView({ block: "nearest" });
-    const poll = async () => {
-      if (!visible()) return;
-      try {
-        const r = await fetch(`${chat.dataset.updates}?after=${chat.dataset.last}`, { headers: { "X-Requested-With": "fetch" } });
-        if (!r.ok) return;
-        const data = await r.json();
-        if (data.html.trim()) {
-          chat.insertAdjacentHTML("beforeend", data.html);
-          chat.lastElementChild.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        }
-        chat.dataset.last = data.last;
-        // Read receipts: everything of mine up to the last read message is read.
-        const upto = data.read_upto[0];
-        if (upto) chat.querySelectorAll("li.is-mine [data-receipt]").forEach((el) => {
-          if (Number(el.closest("li").dataset.message) <= upto) el.textContent = "Read";
-        });
-        const status = document.querySelector("[data-thread-status]");
-        if (status && data.status) status.textContent = data.status === "open" ? "Open" : "Resolved";
-      } catch { /* offline for a moment: try again next time */ }
-    };
-    setInterval(poll, 8000);
-  }
   const badge = document.querySelector("[data-unread-badge]");
-  if (badge) {
-    setInterval(async () => {
-      if (!visible()) return;
-      try {
-        const r = await fetch(badge.dataset.counts, { headers: { "X-Requested-With": "fetch" } });
-        if (!r.ok) return;
-        const { unread } = await r.json();
-        badge.textContent = unread;
-        badge.hidden = !unread;
-      } catch { /* ignore */ }
-    }, 60000);
-  }
+  if (!badge) return;
+  const show = (unread) => {
+    document.querySelectorAll("[data-unread-badge], [data-unread-nav]").forEach((el) => { el.textContent = unread; el.hidden = !unread; });
+    badge.closest("a").setAttribute("aria-label", unread ? `Messages, ${unread} new` : "Messages");
+  };
+  document.addEventListener("unread:change", (e) => show(e.detail));
+  setInterval(async () => {
+    if (document.visibilityState !== "visible" || document.querySelector("[data-chat]")) return;  // an open chat brings it
+    try {
+      const r = await fetch(badge.dataset.counts, { headers: { "X-Requested-With": "fetch" } });
+      if (r.ok && !r.redirected) show((await r.json()).unread);
+    } catch { /* ignore */ }
+  }, document.querySelector("[data-live-list]") ? 8000 : 30000);
 })();

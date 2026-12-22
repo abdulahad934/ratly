@@ -12,6 +12,7 @@ from apps.accounts.models import CustomerGroup, CustomerNote, CustomerProfile, U
 from apps.cart.models import Cart
 from apps.core.site import site
 from apps.marketing.services import abandoned_carts, remind
+from apps.marketplace.models import Conversation
 
 from ..access import staff
 from ..audit import audit
@@ -19,6 +20,7 @@ from ..common import link, money, muted, page, records
 from ..exports import respond
 from ..filters import get, paginate, sorted_by
 from ..reports import NOT_SALES
+from .requests import messages_url
 
 SEGMENTS = [("vip", "VIP"), ("repeat", "Repeat buyers (2+ orders)"), ("new", "One order"), ("none", "No orders yet"),
             ("inactive", "No order in 6 months"), ("blocked", "Blocked"), ("cod_blocked", "No cash on delivery")]
@@ -63,8 +65,11 @@ def customers(request):
             raise PermissionDenied
         return respond(request, "dataset", "customers", request.GET.dict(), fmt) or redirect("dashboard:downloads")
     vip = site()["VIP_SPEND"]
+    listing = paginate(found, request.GET)
+    talked = set(Conversation.objects.filter(buyer__in=[c.pk for c in listing]).values_list("buyer_id", flat=True)) \
+        if request.user.has_perm("marketplace.view_conversation") else set()
     return page(request, "dashboard/customers.html", "customers", "Customers", {
-        "page": paginate(found, request.GET), "sort": sort, "segments": SEGMENTS, "vip": vip,
+        "page": listing, "talked": talked, "sort": sort, "segments": SEGMENTS, "vip": vip,
         "groups": CustomerGroup.objects.all(), "params": request.GET,
         "can_export": request.user.has_perm("dashboard.export_customers")}, [("Customers", None)])
 
@@ -75,7 +80,7 @@ def customer_detail(request, pk):
     profile, _ = CustomerProfile.objects.get_or_create(user=customer)
     orders = customer.orders.all()[:50]
     return page(request, "dashboard/customer_detail.html", "customers", customer.get_full_name() or customer.label, {
-        "customer": customer, "profile": profile, "orders": orders, "addresses": customer.addresses.all(),
+        "customer": customer, "profile": profile, "messages_url": messages_url(request, customer), "orders": orders, "addresses": customer.addresses.all(),
         "notes": CustomerNote.objects.filter(user=customer).select_related("created_by")[:50],
         "groups": CustomerGroup.objects.all(), "member_of": set(profile.customer_groups.values_list("pk", flat=True)),
         "is_vip": (customer.spent or 0) >= site()["VIP_SPEND"],
@@ -124,7 +129,8 @@ def abandoned(request):
     since = timezone.now() - timedelta(days=30)
     recovered = Cart.objects.filter(reminded_at__gte=since, user__orders__created_at__gt=since).distinct().count()
     return records(
-        request, active="abandoned", title="Abandoned carts", queryset=found,
+        request, active="abandoned", title="Abandoned carts",
+        empty="No abandoned bags right now.", queryset=found,
         columns=[("Customer", None, ""), ("Items", None, "r"), ("Value", None, "r"), ("Last change", None, ""),
                  ("Reminder", None, "")],
         row=lambda c: [link(c.user.label, reverse("dashboard:customer", args=[c.user_id])) if c.user_id

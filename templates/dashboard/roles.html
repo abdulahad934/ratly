@@ -1,6 +1,7 @@
 {% extends "dashboard/base.html" %}{% load dash %}
 {% block content %}
-<div class="settings__layout"><div class="stack"><nav class="settings__nav" aria-label="Roles">{% for g in groups %}<a href="?role={{ g.pk }}"{% if g == current %} aria-current="page"{% endif %}>{{ g.name }}</a>{% endfor %}</nav>
+{% include "dashboard/_tabs.html" %}
+<div class="settings__layout"><div class="stack"><nav class="settings__nav" aria-label="Roles">{% for g in groups %}<a href="?role={{ g.pk }}"{% if g == current %} aria-current="page"{% endif %}><span>{{ g.name }}</span><small>{{ g.members }}</small></a>{% endfor %}</nav>
 <form method="post" class="card card--tight role-new">{% csrf_token %}<input type="hidden" name="action" value="create"><h2 class="h3">New role</h2>
 <label class="field-label" for="role-name">Name</label><input id="role-name" name="name" required maxlength="150" placeholder="e.g. Weekend helper">
 <label class="field-label" for="role-copy">Start from</label><select id="role-copy" name="copy"><option value="">No permissions</option>{% for g in groups %}{% if g.name != "Super Admin" %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endif %}{% endfor %}</select>
@@ -9,7 +10,7 @@
 {% if current.name == "Super Admin" %}<p class="alert alert--info">Super Admins can do everything, including managing staff, sign-in activity and backups. Their access cannot be narrowed.</p>{% else %}
 <form method="post" class="perm-form">{% csrf_token %}<input type="hidden" name="group" value="{{ current.pk }}">
 <p class="hint">Staff management, sign-in activity and backups are always kept for Super Admins. Every change is written to the audit log.</p>
-{% for area, perms in areas.items %}<fieldset class="perm-group"><legend>{{ area }}</legend><div class="perm-grid">{% for p, has in perms %}<label class="check"><input type="checkbox" name="perms" value="{{ p.pk }}"{% if has %} checked{% endif %}> <span>{{ p.name|capfirst }}</span></label>{% endfor %}</div></fieldset>{% endfor %}
+{% for area in areas %}<details class="perm"{% if forloop.first %} open{% endif %}><summary><span><b>{{ area.name }}</b><small>{{ area.text }}</small></span><small>{{ area.on }} of {{ area.perms|length }} on</small>{% icon "chevron-down" 16 %}</summary><div class="perm-grid switch">{% for p, has in area.perms %}<label class="check"><input type="checkbox" name="perms" value="{{ p.pk }}"{% if has %} checked{% endif %}> <span>{{ p.name|capfirst }}</span></label>{% endfor %}</div></details>{% endfor %}
 <div class="savebar savebar--sticky"><button class="btn">Save {{ current.name }}</button></div></form>
 {% if custom %}<form method="post" class="role-delete">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="group" value="{{ current.pk }}">{% if members %}<p class="hint">To delete this custom role, first move its {{ members }} staff member{{ members|pluralize }} to another role.</p>{% else %}<button class="btn btn--small btn--danger" data-confirm="Delete the role {{ current.name }}?">{% icon "trash-2" 16 %}Delete role</button>{% endif %}</form>{% endif %}{% endif %}</section>{% else %}<p class="empty">No roles yet.</p>{% endif %}</div>
 {% endblock %}

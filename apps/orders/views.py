@@ -1,11 +1,14 @@
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from apps.accounts.models import ShippingAddress
-from apps.cart.services import cart_items, get_cart, moq_problem
+from apps.cart.services import cart_items, get_cart, is_sellable, moq_problem
 from apps.core.ratelimit import client_ip, ratelimit
 from apps.marketing.middleware import campaign_from
 from apps.payments.gateways import payment_methods
@@ -18,9 +21,33 @@ from .services import OrderError, change_status, delivery_charge, place_order, t
 ADDRESS_FIELDS = ["full_name", "phone", "address", "area", "district", "postcode"]
 
 
+def sign_in_for_checkout():
+    """Log In (or Sign Up), then straight back to checkout; the guest's bag moves into the account on sign-in."""
+    return f"{reverse('accounts:login')}?{urlencode({'next': reverse('orders:checkout')})}"
+
+
+def stock_problems(items):
+    """Lines that can no longer be bought as they are: checked again whenever checkout opens."""
+    problems = []
+    for item in items:
+        variant = item.variant
+        if not is_sellable(variant):
+            problems.append(f"{variant} is no longer available. Please remove it from your bag.")
+        elif item.quantity > variant.stock:
+            problems.append(f"Only {variant.stock} of {variant} left. Please lower the quantity in your bag.")
+    return problems
+
+
 @never_cache
 @ratelimit("checkout", 20, 600)
 def checkout(request):
+    # Orders are placed by signed-in customers only. A guest keeps the bag and signs in first (GET or POST: a
+    # submitted form from a signed-out browser never creates an order).
+    if not request.user.is_authenticated:
+        messages.info(request, "Please log in or sign up to check out. Your bag is saved.")
+        return redirect(sign_in_for_checkout())
+    from apps.marketing.services import catch_up
+    catch_up()  # a sale that has just ended is never charged
     cart = get_cart(request)
     items = cart_items(cart)
     if not items:
@@ -28,6 +55,10 @@ def checkout(request):
         return redirect("cart:detail")
     if problem := moq_problem(items):
         messages.error(request, problem)
+        return redirect("cart:detail")
+    if request.method != "POST" and (problems := stock_problems(items)):  # stock may have changed since the bag
+        for problem in problems:
+            messages.error(request, problem)
         return redirect("cart:detail")
     code = request.session.get("coupon", "")
     user = request.user
@@ -86,16 +117,30 @@ def get_order(token):
     return get_object_or_404(Order.objects.prefetch_related("items__product__images", "events"), token=token)
 
 
+def staff_may_view(user):
+    """The dashboard's own rule for opening orders: a staff account with the orders.view_order permission."""
+    return user.is_authenticated and user.is_active and user.is_staff and user.has_perm("orders.view_order")
+
+
 @never_cache
 def detail(request, token):
-    """Reached by an unguessable link, so guests can see their own order."""
+    """Reached by an unguessable link, so guests can see their own order. An account's order is shown only to that
+    customer and to staff who may view orders in the dashboard (orders.view_order); other staff are refused like any
+    other signed-in visitor."""
     order = get_order(token)
-    if order.user_id and order.user != request.user and not request.user.is_staff:
+    if order.user_id and order.user != request.user and not staff_may_view(request.user):
         if request.user.is_authenticated:
             raise Http404
         return redirect(f"/account/login/?next={request.path}")
+    reviews = {}
+    if order.status == Order.Status.DELIVERED and order.user_id and order.user_id == request.user.pk:
+        # Write a review beside each product of the customer's own delivered order (checked again when it is sent).
+        from apps.catalog.views import review_states
+        reviews = review_states(request.user, [i.product for i in order.items.all() if i.product_id])
+    lines = [(item, reviews.get(item.product_id) if item.returned_quantity < item.quantity else None)
+             for item in order.items.all()]
     response = render(request, "orders/detail.html", {
-        "order": order, "events": [e for e in order.events.all() if e.is_public]})
+        "order": order, "lines": lines, "can_review": "can" in reviews.values(), "events": [e for e in order.events.all() if e.is_public]})
     response["X-Robots-Tag"] = "noindex"
     response["Referrer-Policy"] = "same-origin"
     return response

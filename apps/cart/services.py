@@ -60,8 +60,9 @@ def is_sellable(variant):
 
 
 def missing_size(variant):
-    """Footwear is only sold in a size the customer chose."""
-    return variant.size_id is None and variant.product.needs_size
+    """Footwear is only sold in a size the customer chose, and only in the EU sizes sold online (EU_SIZES)."""
+    from apps.catalog.models import EU_SIZES
+    return variant.product.needs_size and (variant.size_id is None or variant.size.name not in EU_SIZES)
 
 
 def cart_count(request):

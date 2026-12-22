@@ -1,0 +1,10 @@
+{% extends "dashboard/base.html" %}{% load dash store %}
+{% block content %}<p class="intro">The three tiles of Shop Collections on the homepage. Each tile has its own text, link, photos and pace, and turns through its photos on its own. A tile without photos of its own shows its department's newest products.</p>
+<section class="card card--table"><div class="table-wrap"><table class="table"><caption class="sr-only">Shop Collections tiles</caption><thead><tr><th>Tile</th><th>Photos</th><th>Pace</th><th>Status</th><th>Visible</th><th>Order</th></tr></thead><tbody>
+{% for t in tiles %}<tr><td><a class="cell-link" href="{% url 'dashboard:showcase' t.pk %}">{{ t.title }}</a><br><span class="muted">{{ t.subtitle }}</span></td>
+<td>{% if t.own %}<span class="thumbs">{% for p in t.own|slice:":5" %}<img src="{{ p.image|thumb:200 }}" alt="" width="32" height="32"{% if not p.is_active %} class="is-off" title="Hidden"{% endif %}>{% endfor %}</span> {{ t.own|length }}{% else %}<span class="muted">Automatic</span>{% endif %}</td>
+<td>{{ t.interval }} s</td><td><span class="pill pill--{{ t.state }}">{{ t.state_label }}</span></td>
+<td>{% if perms.core.change_banner %}<form method="post" class="cell-form" action="{% url 'dashboard:showcase_action' t.pk %}">{% csrf_token %}<input type="hidden" name="action" value="toggle"><button class="switch-btn" role="switch" aria-checked="{{ t.is_active|yesno:'true,false' }}" aria-label="Show {{ t.title }}"></button></form>{% else %}{{ t.is_active|yesno:"Yes,No" }}{% endif %}</td>
+<td>{% if perms.core.change_banner %}<form method="post" class="cell-form" action="{% url 'dashboard:showcase_action' t.pk %}">{% csrf_token %}<button class="move move--up" name="action" value="up" aria-label="Move {{ t.title }} up"{% if forloop.first %} disabled{% endif %}>{% icon "chevron-down" 15 %}</button><button class="move" name="action" value="down" aria-label="Move {{ t.title }} down"{% if forloop.last %} disabled{% endif %}>{% icon "chevron-down" 15 %}</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td class="empty" colspan="6">No tiles yet.</td></tr>{% endfor %}
+</tbody></table></div></section>{% endblock %}

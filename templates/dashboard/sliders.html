@@ -1,0 +1,30 @@
+{% extends "dashboard/base.html" %}{% load dash store static %}
+{% block scripts %}<script src="{% static 'js/slider-hub.js' %}" defer></script>{% endblock %}
+{% block actions %}{% if can_sections %}<a class="btn btn--small btn--outline" href="{% url 'dashboard:homepage' %}">{% icon "house" 16 %}Homepage sections</a>{% endif %}<a class="btn btn--small" href="/" target="_blank" rel="noopener">{% icon "external-link" 16 %}View store</a>{% endblock %}
+{% block content %}
+<p class="intro">Every carousel and slider on the storefront, in the order shoppers meet them. Each one comes from the database, so a change here shows on the store straight away, with no code change or redeploy. The preview also shows hidden and scheduled slides, marked, so you can check them before you switch them on.</p>
+<div class="hub">
+  <ol class="hub__list" aria-label="Storefront placements">
+  {% for p in placements %}<li class="hub-card" id="place-{{ p.key }}">
+    <div class="hub-card__top">
+      <span class="hub-card__pos" title="Display order">{% if p.position|stringformat:"s"|length <= 2 %}<b>{{ p.position }}</b><small>on page</small>{% else %}<small>{{ p.position }}</small>{% endif %}</span>
+      <div class="hub-card__title"><h2>{{ p.name }}</h2><p class="muted">{{ p.summary }}</p></div>
+      <span class="pill pill--{{ p.state.0 }}">{{ p.state.1 }}</span>
+    </div>
+    <p class="hub-card__text">{{ p.text }}</p>
+    {% if p.items %}<ul class="hub-chips">{% for i in p.items %}<li>{% if i.photo %}<img src="{{ i.photo|thumb:200 }}" alt="" width="28" height="28" loading="lazy">{% endif %}{% if i.href %}<a href="{{ i.href }}">{{ i.name|truncatechars:40 }}</a>{% else %}<span>{{ i.name|truncatechars:40 }}</span>{% endif %}{% if i.note %}<small class="muted">{{ i.note }}</small>{% endif %}{% if i.state.1 %}<span class="pill pill--{{ i.state.0 }}">{{ i.state.1 }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+    <div class="hub-card__actions">{% if p.manage %}<a class="btn btn--small" href="{{ p.manage }}">{{ p.manage_label }}</a>{% else %}<span class="muted">Your role cannot open this editor.</span>{% endif %}{% if p.add %}<a class="btn btn--small btn--outline" href="{{ p.add }}">{% icon "plus" 15 %}Add slide</a>{% endif %}{% if p.key == "shop_hero" %}<span class="muted hub-card__note">Moves by itself: {{ hero_autoplay|yesno:"on,off" }} (Store settings)</span>{% endif %}</div>
+  </li>{% endfor %}
+  </ol>
+  <section class="hub__preview card" aria-labelledby="preview-title" data-hub-preview>
+    <div class="card__head"><h2 id="preview-title">Preview</h2>
+      <div class="seg" role="group" aria-label="Preview size"><button type="button" class="seg__btn" aria-pressed="true" data-hub-size="both">Both</button><button type="button" class="seg__btn" aria-pressed="false" data-hub-size="desktop">{% icon "monitor" 15 %}Desktop</button><button type="button" class="seg__btn" aria-pressed="false" data-hub-size="phone">{% icon "smartphone" 15 %}Phone</button></div></div>
+    <div class="hub__tools"><label class="check"><input type="checkbox" data-hub-popup> <span>Show the offer popup</span></label><button type="button" class="btn btn--xs btn--outline" data-hub-reload>{% icon "rotate-cw" 14 %}Reload</button><a class="btn btn--xs btn--outline" href="/?preview=1" target="_blank" rel="noopener">{% icon "external-link" 14 %}Full page</a></div>
+    <div class="hub__frames" data-size="both">
+      <figure class="frame frame--desktop"><div class="frame__box" data-frame-w="1280" data-frame-h="800"><iframe title="Homepage preview, desktop" src="/?preview=1&amp;popup=0" loading="lazy" tabindex="-1"></iframe></div><figcaption>Desktop, 1280 px</figcaption></figure>
+      <figure class="frame frame--phone"><div class="frame__box" data-frame-w="390" data-frame-h="780"><iframe title="Homepage preview, phone" src="/?preview=1&amp;popup=0" loading="lazy" tabindex="-1"></iframe></div><figcaption>Phone, 390 px</figcaption></figure>
+    </div>
+    <p class="hint">Scroll inside a frame to see every section. Hidden and scheduled slides show only here, with a label.</p>
+  </section>
+</div>
+{% endblock %}

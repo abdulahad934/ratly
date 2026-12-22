@@ -62,27 +62,88 @@ def new_query():
     return Product.objects.visible().footwear().filter(is_new_arrival=True).order_by(*SLIDER_ORDER)
 
 
+def row_settings(key):
+    """The staff settings of a homepage product row (Banners & Sliders), or None before any exist."""
+    from apps.core.models import ProductRow
+    return ProductRow.objects.filter(key=key).prefetch_related("items").first()
+
+
+def pick(query, row, size):
+    """The products of a row: every eligible one in the usual order, or, when staff chose them, only the chosen ones
+    that are still eligible, in the staff's order. Eligibility is always the row's own query."""
+    from apps.core.models import ProductRow
+    if row is None or row.mode != ProductRow.Mode.CHOSEN:
+        return list(query[:size])
+    ids = [item.product_id for item in row.items.all()]
+    found = {p.pk: p for p in query.filter(pk__in=ids)}
+    return [found[pk] for pk in ids if pk in found][:size]
+
+
+def row_pace(row):
+    """Milliseconds between automatic moves; 0 when staff switched the movement off."""
+    if row is None:
+        return 5000
+    return row.interval * 1000 if row.autoplay else 0
+
+
 def in_sliders(sections):
     """The products the New Arrivals and Offers sliders show."""
     ids = set()
     if "shop_new" in sections:
-        ids.update(new_query().values_list("pk", flat=True)[:SHOE_ROW_SIZE])
+        ids.update(p.pk for p in pick(new_query().only("pk"), row_settings("shop_new"), SHOE_ROW_SIZE))
     if "shop_deals" in sections:
-        ids.update(deals_query().values_list("pk", flat=True)[:DEALS_SIZE])
+        ids.update(p.pk for p in pick(deals_query().only("pk"), row_settings("shop_deals"), DEALS_SIZE))
     return ids
 
 
 def shop_sizes():
-    """EU sizes of the published footwear that are in stock now (numbers only), smallest first."""
-    from apps.catalog.models import ProductVariant, Size
+    """Shop by Size: [(EU size, its id, or None while nobody can buy it)] for EU 37 to 44. Empty without any in stock."""
+    from apps.catalog.models import EU_SIZES, ProductVariant, Size
     stocked = ProductVariant.objects.filter(product__in=Product.objects.visible().footwear().order_by().values("pk"),
-                                            inventory__quantity__gt=0, size__isnull=False)
-    sizes = [s for s in Size.objects.filter(pk__in=stocked.order_by().values("size")) if s.name.replace(".", "", 1).isdecimal()]
-    return sorted(sizes, key=lambda s: float(s.name))
+                                            inventory__quantity__gt=0, size__name__in=EU_SIZES)
+    ids = dict(Size.objects.filter(pk__in=stocked.order_by().values("size")).values_list("name", "pk"))
+    return [(name, ids.get(name)) for name in EU_SIZES] if ids else []
+
+
+COLLECTION_PHOTOS = 8
+
+
+def collections(tree, preview=False):
+    """Shop Collections: one tile per footwear department, in the staff's order (Banners & Sliders > Shop Collections).
+    A tile shows its own photos when staff added some, otherwise the photos of its department's newest products, one
+    per product. preview: the staff preview, which also shows hidden tiles and hidden photos."""
+    from apps.core.models import Showcase
+    settings = {t.key: t for t in Showcase.objects.prefetch_related("photos")}
+    tiles = []
+    for n, department in enumerate(tree):
+        if not department["footwear"]:
+            continue
+        tile = settings.get(department["slug"])
+        if tile and not tile.is_active and not preview:
+            continue
+        photos = [p for p in tile.photos.all() if p.is_active or preview] if tile else []
+        if not photos:
+            found = list(in_departments(Product.objects.visible(), [department["slug"]]).order_by(*NEWEST_FIRST)
+                         .prefetch_related("images")[:COLLECTION_PHOTOS])
+            photos = [p.primary_image for p in found if p.primary_image]
+            if len(photos) == 1:  # a single product: its own photos take turns
+                photos = next(p for p in found if p.primary_image).gallery
+        if not (photos or department["slug"] in ("men", "women")):
+            continue
+        tiles.append({
+            **department, "photos": photos, "setting": tile, "position": (tile.order if tile else 1000, n),
+            "title": tile.title if tile else f"{department['label']} Collection",
+            "subtitle": tile.subtitle if tile else "",
+            "cta": (tile and tile.button_text) or f"Shop {department['label']}",
+            "url": (tile and tile.link) or department["url"],
+            "dark": tile.dark if tile else department["slug"] == "men",
+            "pace": (tile.interval if tile else 5) * 1000,
+            "draft": bool(tile and not tile.is_active)})
+    return sorted(tiles, key=lambda t: t["position"])
 
 
 def deals():
-    return list(deals_query().for_cards()[:DEALS_SIZE])
+    return pick(deals_query().for_cards(), row_settings("shop_deals"), DEALS_SIZE)
 
 
 def grid_page(number):
@@ -250,7 +311,8 @@ def shoe_rows(request, on):
     rows = {}
     if "shop_new" in on:
         rows["shop_new"] = shoe_row("shop_new", "New Arrivals", reverse("catalog:new"),
-                                    base.filter(is_new_arrival=True).order_by(*SLIDER_ORDER))
+                                    pick(base.filter(is_new_arrival=True).order_by(*SLIDER_ORDER),
+                                         row_settings("shop_new"), SHOE_ROW_SIZE))
     if "shop_best" in on:
         rows["shop_best"] = shoe_row("shop_best", "Best Sellers", reverse("catalog:best"),
                                      base.filter(sold__gt=0).order_by("-sold", "-id"))

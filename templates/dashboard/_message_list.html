@@ -1,0 +1,2 @@
+{# What js/chat.js fetches to refresh the list, the numbers above it and the number in the menu. #}
+<div data-live="stats">{% include "dashboard/_message_stats.html" %}</div><div data-live="items">{% include "dashboard/_message_items.html" %}</div><i data-live="waiting" data-href="{% url 'dashboard:messages' %}">{{ waiting }}</i>

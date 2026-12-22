@@ -1,4 +1,5 @@
 {% extends "dashboard/base.html" %}{% load dash %}
+{% block actions %}{% if remove %}<form method="post" action="{{ remove.url }}" data-confirm="{{ remove.confirm }}">{% csrf_token %}<button class="btn btn--small btn--danger-outline">{{ remove.label }}</button></form>{% endif %}{% endblock %}
 {% block content %}{% if intro %}<p class="intro">{{ intro }}</p>{% endif %}
 <section class="card card--form"><form method="post" enctype="multipart/form-data" class="form form--grid" novalidate>{% csrf_token %}
 {% if form.non_field_errors %}<div class="alert alert--error full" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}

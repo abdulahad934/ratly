@@ -63,9 +63,9 @@ NEW = [
     ("Innovative Consumer Products", "Innovative", 19, "New and useful everyday products."),
 ]
 OLD_TEXT = {  # changed only while they still read exactly like this, so the owner's own wording is never replaced
-    "brand_name": ("FASHION STORE", "AVENZO"),
-    "slogan": ("Everyday style for all of Bangladesh", "Gadgets, electronics and consumer products, sold directly by AVENZO"),
-    "footer_text": ("Everyday style for all of Bangladesh", "Gadgets, electronics and consumer products, sold directly by AVENZO"),
+    "brand_name": ("FASHION STORE", "RATLY"),
+    "slogan": ("Everyday style for all of Bangladesh", "Gadgets, electronics and consumer products, sold directly by RATLY"),
+    "footer_text": ("Everyday style for all of Bangladesh", "Gadgets, electronics and consumer products, sold directly by RATLY"),
     "description": ("Fashion for women, men and kids, with footwear and accessories, delivered across Bangladesh.",
                     "Smart gadgets, electronics, shoes, bags, watches and innovative consumer products, "
                     "at retail and wholesale prices, delivered across Bangladesh."),

@@ -1,0 +1,31 @@
+{# Special Offer popup (2026-12). Opens on every homepage load while a sale ticked "Show in the homepage offer popup" has a product that qualifies (apps/marketing/popup.py). Two or more slides move every 5 seconds and loop; one slide stays still. Script: offer-popup.js. #}
+{% with total=offer_slides|length %}
+<dialog class="offerpop{% if total > 1 %} offerpop--many{% endif %}" id="offer-popup" aria-labelledby="offerpop-title" tabindex="-1" data-offer-popup>
+  <button type="button" class="offerpop__close" data-offer-close aria-label="Close special offers">{% icon "x" 22 %}</button>
+  <h2 class="sr-only" id="offerpop-title">Special offers</h2>
+  <div class="offerpop__viewport"{% if total > 1 %} aria-roledescription="carousel" aria-label="Special offers" data-offer-viewport{% endif %}>
+    <div class="offerpop__track" data-offer-track>
+      {% for s in offer_slides %}{% with p=s.product %}
+      <article class="offerpop__slide" data-offer-slide{% if total > 1 %} aria-roledescription="slide" aria-label="{{ forloop.counter }} of {{ total }}"{% endif %}{% if not forloop.first %} aria-hidden="true" inert{% endif %}>
+        <a class="offerpop__media" href="{{ p.get_absolute_url }}" tabindex="-1" aria-hidden="true" draggable="false"><img src="{{ s.image.image|thumb:1000 }}" alt="" width="1000" height="1000"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async" draggable="false"></a>
+        <div class="offerpop__panel">
+          <p class="offerpop__eyebrow">Special Offer</p>
+          <h3 class="offerpop__name">{{ p.name }}</h3>
+          <p class="offerpop__price"><b>{{ s.price|bdt }}</b> <s><span class="sr-only">was </span>{{ s.was|bdt }}</s>
+            <span class="offerpop__off">{% if s.percent > 0 %}{{ s.percent }}% Off · {% endif %}Save {{ s.save|bdt }}</span></p>
+          <p class="offerpop__ends">Offer ends {{ s.ends_at|date:"j M Y" }}</p>
+          <a class="offerpop__cta" href="{{ p.get_absolute_url }}" data-offer-link>Shop Offer {% icon "arrow-right" 18 %}</a>
+        </div>
+      </article>
+      {% endwith %}{% endfor %}
+    </div>
+  </div>
+  {% if total > 1 %}<div class="offerpop__nav">
+    <button type="button" class="offerpop__arrow" data-offer-move="-1" aria-label="Previous offer">{% icon "chevron-left" 20 %}</button>
+    <div class="offerpop__dots">{% for s in offer_slides %}<button type="button" data-offer-go="{{ forloop.counter0 }}" aria-label="Show offer {{ forloop.counter }}: {{ s.product.name }}"{% if forloop.first %} aria-current="true"{% endif %}></button>{% endfor %}</div>
+    <button type="button" class="offerpop__arrow" data-offer-move="1" aria-label="Next offer">{% icon "chevron-right" 20 %}</button>
+    <button type="button" class="offerpop__play" data-offer-play aria-pressed="false" aria-label="Pause the offers">{% icon "pause" 16 %}</button>
+  </div>
+  <p class="sr-only" aria-live="polite" data-offer-status></p>{% endif %}
+</dialog>
+{% endwith %}

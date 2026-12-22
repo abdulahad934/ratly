@@ -3,12 +3,14 @@ from .site import site
 
 class SecurityHeadersMiddleware:
     """Content-Security-Policy: only our own script files may run (no inline JavaScript).
-    The shop pages also allow Facebook Pixel and Google Analytics, but only when their IDs are set."""
+    The shop pages also allow Facebook Pixel and Google Analytics, but only when their IDs are set.
+    No page may be shown in a frame, except a page that sets request.allow_same_origin_frame (the staff preview of
+    the homepage in Banners & Sliders), which this site alone may frame."""
 
     POLICY = (
         "default-src 'self'; script-src 'self'{scripts}; style-src 'self' 'unsafe-inline'{styles}; "
         "img-src 'self' data: blob:{images}; font-src 'self'; connect-src 'self'{connect}; frame-src 'self'{frames}; object-src 'none'; "
-        "base-uri 'self'; frame-ancestors 'none'"
+        "base-uri 'self'; frame-ancestors {ancestors}"
     )
 
     def __init__(self, get_response):
@@ -33,7 +35,9 @@ class SecurityHeadersMiddleware:
                 connect += " https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com"
         response.headers.setdefault("Content-Security-Policy",
                                     self.POLICY.format(
-                                        scripts=scripts, images=images, connect=connect, styles=styles, frames=frames))
+                                        scripts=scripts, images=images, connect=connect, styles=styles, frames=frames,
+                                        ancestors="'self'" if getattr(request, "allow_same_origin_frame", False)
+                                        else "'none'"))
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         return response
 

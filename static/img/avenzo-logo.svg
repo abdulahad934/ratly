@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="176" height="40" viewBox="0 0 176 40" role="img" aria-label="AVENZO">
-  <rect x="1" y="3" width="34" height="34" rx="9" fill="#E8590C"/>
-  <path d="M9.5 29 18 10.5 26.5 29" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M13.2 22.6h9.6" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-  <text x="44" y="29" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="800" letter-spacing="1.2" fill="#1B2232">AVENZO</text>
-</svg>

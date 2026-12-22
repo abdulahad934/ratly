@@ -1,5 +1,6 @@
 /* Homepage campaign slider (templates/includes/hero_slider.html): tabs, arrows, swipe, arrow keys, and autoplay with
-   a progress bar. Autoplay waits while the pointer or keyboard focus is on the slider and while the tab is hidden. */
+   a progress bar. Autoplay waits while the pointer, a finger or keyboard focus is on the
+   slider, while the size picker is open (shop:pause) and while the tab is hidden. */
 (() => {
   "use strict";
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -14,7 +15,7 @@
     const status = root.querySelector("[data-hs-status]");
     const duration = Number(root.dataset.duration) || 5400;
     const autoplay = root.hasAttribute("data-autoplay");
-    let index = 0, playing = autoplay && !reduced.matches, hovering = false, focused = false;
+    let index = 0, playing = autoplay && !reduced.matches, hovering = false, focused = false, held = false, picking = false;
     let elapsed = 0, startedAt = null, frame = 0, touch = null;
 
     const draw = (value) => { bars[index].style.transform = `scaleX(${Math.min(1, value / duration)})`; };
@@ -34,7 +35,7 @@
     };
     const sync = () => {
       root.classList.toggle("is-playing", playing);
-      if (!playing || hovering || focused || document.hidden) stopClock();
+      if (!playing || hovering || focused || held || picking || document.hidden) stopClock();
       else if (startedAt === null) {
         startedAt = performance.now();
         frame = requestAnimationFrame(tick);
@@ -82,6 +83,9 @@
     root.addEventListener("focusin", (e) => { focused = e.target.matches(":focus-visible"); sync(); });
     root.addEventListener("focusout", (e) => { if (!root.contains(e.relatedTarget)) { focused = false; sync(); } });
 
+    root.addEventListener("touchstart", () => { held = true; sync(); }, { passive: true });
+    ["touchend", "touchcancel"].forEach((type) => root.addEventListener(type, (e) => { held = e.touches.length > 0; sync(); }, { passive: true }));
+    document.addEventListener("shop:pause", (e) => { picking = e.detail; sync(); });
     viewport.addEventListener("touchstart", (e) => { touch = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
     viewport.addEventListener("touchend", (e) => {
       if (!touch) return;

@@ -1,7 +1,7 @@
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
-from django.db.models import Q, Sum
+from django.db.models import OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -11,7 +11,7 @@ from apps.couriers import gateways as courier_gateways
 from apps.couriers.gateways import CourierError
 from apps.couriers.models import CourierSettlement, Shipment
 from apps.couriers.services import settle, unsettled
-from apps.orders.models import Order, Refund
+from apps.orders.models import Order, OrderEvent, Refund
 from apps.orders.services import OrderError
 from apps.payments.gateways import payment_methods
 from apps.payments.models import Payment
@@ -19,7 +19,7 @@ from apps.payments.services import reconcile
 
 from ..access import staff
 from ..audit import audit
-from ..common import badge, dates, link, money, page, records, search, select
+from ..common import badge, dates, link, money, page, records, search, select, tabs_for
 from ..filters import date_range, get, parse_date
 
 
@@ -36,7 +36,8 @@ def transactions(request):
         found = found.filter(provider=provider)
     can_verify = request.user.has_perm("orders.change_order")
     return records(
-        request, active="transactions", title="Online payments", queryset=found,
+        request, active="transactions", title="Online payments",
+        empty="No online payments yet. bKash and Nagad payments appear here once those methods are configured.", queryset=found,
         columns=[("Started", None, ""), ("Order", None, ""), ("Method", None, ""), ("Our reference", None, ""),
                  ("Transaction", None, ""), ("Result", None, ""), ("Amount", None, "r"), ("", None, "r")],
         row=lambda p: [p.created_at, link(p.order.number, reverse("dashboard:order", args=[p.order_id])),
@@ -68,21 +69,43 @@ def payment_verify(request, pk):
 
 @staff("orders.view_refund")
 def refunds(request):
-    found = date_range(Refund.objects.select_related("order", "created_by"), request.GET)
+    """Returns in one place: orders that came back, refunds still to send, refunds sent."""
+    back = Order.objects.filter(status=Order.Status.RETURNED)
     due = Order.objects.filter(payment_status=Order.PaymentStatus.REFUND_DUE)
     due_total = sum((o.total - o.refunded_amount for o in due.prefetch_related("refunds")), Decimal(0))
+    sees_orders = request.user.has_perm("orders.view_order")
+    show = request.GET.get("show", "") if sees_orders else "sent"
+    tabs = tabs_for(request.GET, "show", [
+        ("", "Returned orders", back.count()), ("due", "Refund due", due.count()),
+        ("sent", "Refunds sent", Refund.objects.count())]) if sees_orders else []
+    shared = {"active": "refunds", "title": "Returns and refunds", "tabs": tabs,
+              "filters": [{"type": "hidden", "name": "show", "value": show}, *dates(request.GET)] if tabs
+              else dates(request.GET),
+              "intro": f"Still to refund: {due.count()} order(s), {due_total:,.2f} BDT. Open an order to check in returned "
+                       "items and to record a refund after you have sent it."}
+    if show == "sent":
+        return records(
+            request, queryset=date_range(Refund.objects.select_related("order", "created_by"), request.GET), **shared,
+            columns=[("Sent", None, ""), ("Order", None, ""), ("Method", None, ""), ("Reference", None, ""),
+                     ("Amount", None, "r"), ("By", None, "")],
+            row=lambda r: [r.created_at, link(r.order.number, reverse("dashboard:order", args=[r.order_id]), panel=True)
+                           if sees_orders else r.order.number,
+                           r.get_method_display(), r.reference or "-", money(r.amount),
+                           r.created_by.email if r.created_by else "-"],
+            empty="No refunds have been sent yet.")
+    note = OrderEvent.objects.filter(order=OuterRef("pk"), is_public=True).exclude(text="Refund completed")
+    found = date_range((due if show == "due" else back).prefetch_related("refunds").annotate(
+        last_note=Subquery(note.values("text")[:1]), last_at=Subquery(note.values("created_at")[:1])), request.GET)
     return records(
-        request, active="refunds", title="Refunds", queryset=found,
-        columns=[("Sent", None, ""), ("Order", None, ""), ("Method", None, ""), ("Reference", None, ""),
-                 ("Amount", None, "r"), ("By", None, "")],
-        row=lambda r: [r.created_at, link(r.order.number, reverse("dashboard:order", args=[r.order_id])),
-                       r.get_method_display(), r.reference or "-", money(r.amount),
-                       r.created_by.email if r.created_by else "-"],
-        filters=dates(request.GET),
-        actions=[{"label": f"{due.count()} refund(s) due", "url": reverse("dashboard:orders") + "?status=refund_due",
-                  "icon": "undo-2", "style": "outline"}],
-        intro=f"Money sent back to customers. Still to refund: {due.count()} order(s), {due_total:,.2f} BDT. "
-              "Record each refund on its order after you have sent it.")
+        request, queryset=found.order_by("-last_at", "-pk"), **shared,
+        columns=[("Order", None, ""), ("Customer", None, ""), ("Status", None, ""), ("Reason or last note", None, ""),
+                 ("Updated", None, ""), ("Payment", None, ""), ("Left to refund", None, "r")],
+        row=lambda o: [link(o.number, reverse("dashboard:order", args=[o.pk]), panel=True), o.full_name,
+                       badge(o.status, o.get_status_display()), o.last_note or "-", o.last_at or "-",
+                       badge(o.payment_status, o.get_payment_status_display()),
+                       money(o.total - o.refunded_amount) if o.payment_status == Order.PaymentStatus.REFUND_DUE else "-"],
+        empty="No refunds to send." if show == "due" else
+              "No returned orders. An order appears here when its status is set to Returned.")
 
 
 @staff("couriers.view_couriersettlement")

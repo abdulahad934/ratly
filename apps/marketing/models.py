@@ -19,7 +19,14 @@ class Promotion(models.Model):
         ENDED = "ended", "Ended"
         CANCELLED = "cancelled", "Cancelled"
 
+    class Scope(models.TextChoices):
+        CHOSEN = "chosen", "Chosen products and categories"
+        NEW = "new", "New Arrivals"
+        ALL = "all", "All products"
+
     name = models.CharField(max_length=80)
+    scope = models.CharField("applies to", max_length=6, choices=Scope, default=Scope.CHOSEN, help_text=(
+        "New Arrivals and All products are worked out when the sale starts."))
     is_flash = models.BooleanField("flash sale", default=False)
     kind = models.CharField("type", max_length=10, choices=Kind, default=Kind.PERCENT)
     value = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("1"))])
@@ -29,8 +36,18 @@ class Promotion(models.Model):
     categories = models.ManyToManyField("catalog.Category", blank=True, related_name="+",
                                         help_text="Every product in these categories (and their subcategories).")
     status = models.CharField(max_length=10, choices=Status, default=Status.SCHEDULED, db_index=True, editable=False)
+    # The Special Offer popup on the homepage: shown while the sale runs, one slide per featured product.
+    in_popup = models.BooleanField("show in the homepage offer popup", default=False)
+    popup_products = models.ManyToManyField(
+        "catalog.Product", blank=True, related_name="+", verbose_name="products in the popup",
+        help_text="Up to 6 of this sale's products, one slide each. Leave empty to show its newest product on offer.")
+    popup_order = models.PositiveSmallIntegerField("position in the popup", default=0,
+                                                   help_text="Lower numbers come first when several sales are in the popup.")
+    popup_sequence = models.JSONField("order of the popup products", default=list, blank=True, editable=False)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    POPUP_LIMIT = 6
 
     class Meta:
         ordering = ["-starts_at"]
@@ -97,12 +114,31 @@ class Campaign(models.Model):
 
 
 class DailyVisit(models.Model):
-    """Visitors per day, counted once per browser per day without storing anything about them."""
-    day = models.DateField(unique=True)
+    """Visitors and page views per day. A browser counts once per day and nothing about it is stored."""
+    class Source(models.TextChoices):
+        PUBLIC = "public", "Public store"
+        PREVIEW = "preview", "Preview website"
+        LOCAL = "local", "This computer (local)"
+
+    day = models.DateField()
+    source = models.CharField(max_length=10, choices=Source, default=Source.PUBLIC)
     visitors = models.PositiveIntegerField(default=0)
+    page_views = models.PositiveIntegerField(null=True, blank=True, help_text="Empty: not recorded yet on that day.")
 
     class Meta:
         ordering = ["-day"]
+        constraints = [models.UniqueConstraint(fields=["day", "source"], name="one_visit_row_per_day_and_source")]
+
+
+class VisitReturn(models.Model):
+    """How many of a day's visitors had their previous visit on which earlier day (see apps.marketing.traffic)."""
+    day = models.DateField()
+    source = models.CharField(max_length=10, choices=DailyVisit.Source)
+    previous = models.DateField()
+    visitors = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["day", "source", "previous"], name="one_return_row_per_day")]
 
 
 class SmsMessage(models.Model):

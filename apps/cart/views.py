@@ -28,6 +28,8 @@ def go_back(request, default="cart:detail"):
 
 
 def cart_context(request):
+    from apps.marketing.services import catch_up
+    catch_up()  # the bag shows the price checkout will charge
     items = cart_items(get_cart(request))
     return {"items": items, "max_per_item": MAX_PER_ITEM,
             "prices": totals(items, request.session.get("coupon", ""), "Dhaka", request.user)}
@@ -84,9 +86,21 @@ def add(request):
         saved, problem = set_quantity(cart, variant, quantity, add=True)
         if token and saved:
             request.session["cart_adds"] = [*request.session.get("cart_adds", []), token][-20:]
-    if request.POST.get("buy_now") and saved and not wants_json(request):
+    if request.POST.get("buy_now") and saved and not request.user.is_authenticated:
+        # Buy Now by a guest: the item is kept in the bag; Log In or Sign Up, then on to checkout with it.
+        from apps.orders.views import sign_in_for_checkout
         if problem:
             messages.info(request, problem)
+        if wants_json(request):
+            return JsonResponse({"ok": True, "message": problem, "count": cart_count(request),
+                                 "redirect": sign_in_for_checkout()})
+        return redirect(sign_in_for_checkout())
+    if request.POST.get("buy_now") and saved:
+        if problem:
+            messages.info(request, problem)
+        if wants_json(request):
+            return JsonResponse({"ok": True, "message": "", "count": cart_count(request),
+                                 "checkout": reverse("orders:checkout")})
         return redirect("orders:checkout")  # checkout checks the MOQ and stock again before taking the order
     if saved and not request.user.is_authenticated:
         # The item is safe in the guest cart. Sign in next; signing in moves it into the account (services.merge_...).

@@ -1,16 +1,20 @@
 """Django settings. Secrets come from .env; brand details from store_config.py."""
 import mimetypes
 import os
+import sys
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 from django.urls import reverse_lazy
-from dotenv import load_dotenv
+from django.utils.autoreload import autoreload_started
 
 import store_config
 
+from . import env_file
+
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+env_file.load(BASE_DIR / ".env")
+autoreload_started.connect(env_file.watch, dispatch_uid="env-file")
 
 
 def env(name, default=""):
@@ -230,7 +234,7 @@ COURIERS = {
 GOOGLE_OAUTH = {"client_id": env("GOOGLE_CLIENT_ID"), "client_secret": env("GOOGLE_CLIENT_SECRET")}
 # Facebook sign-in (apps/accounts/social.py). With either value missing the Facebook button shows "not available".
 FACEBOOK_OAUTH = {"client_id": env("FACEBOOK_APP_ID"), "client_secret": env("FACEBOOK_APP_SECRET"),
-                  "version": env("FACEBOOK_GRAPH_VERSION", "v21.0")}
+                  "version": env("FACEBOOK_GRAPH_VERSION", "v26.0")}
 
 SMS = {"api_url": env("SMS_API_URL", "https://bulksmsbd.net/api/smsapi"), "api_key": env("SMS_API_KEY"),
        "sender_id": env("SMS_SENDER_ID"),
@@ -243,6 +247,11 @@ if PREVIEW_MODE:
             if _key != "sandbox":
                 _conf[_key] = ""
     SMS["api_key"] = ""
+if sys.argv[1:2] == ["test"]:
+    # Automated tests never use the real sign-in or SMS accounts; each test sets the made-up values it needs.
+    GOOGLE_OAUTH.update(client_id="", client_secret="")
+    FACEBOOK_OAUTH.update(client_id="", client_secret="")
+    SMS.update(api_key="", sender_id="")
 
 # --- Security ---
 STAFF_IDLE_MINUTES = int(env("STAFF_IDLE_MINUTES", "60"))  # staff are signed out after this long without activity

@@ -13,9 +13,9 @@
     {% include "includes/wish.html" with text="" %}
   </div>
   <div class="mk-card__body">
-    {% if compact and product.review_count %}<p class="mk-card__rating"><span aria-hidden="true">{% icon "star" 13 %}</span><b>{{ product.review_average|floatformat:1 }}</b><span>({{ product.review_count }})</span><span class="sr-only">out of 5, {{ product.review_count }} review{{ product.review_count|pluralize }}</span></p>{% endif %}
     {% if product.brand %}<p class="mk-card__brand">{{ product.brand.name }}</p>{% endif %}
     <h3 class="mk-card__name"><a href="{{ product.get_absolute_url }}">{{ product.name }}</a></h3>
+    {% include "includes/_rating.html" %}
     <p class="mk-card__price">{% with r=product.price_range %}{% if r.0 != r.1 %}{{ r.0|bdt }}-{{ r.1|bdt }}{% else %}{{ product.current_price|bdt }}{% if product.discount_price %} <del><span class="sr-only">was </span>{{ product.price|bdt }}</del>{% endif %}{% endif %}{% endwith %}</p>
     {% if compact %}
     {% if product.needs_size and product.size_range %}<p class="mk-card__moq">EU {{ product.size_range }}{% with colors=product.colors %}{% if colors|length > 1 %} · {{ colors|length }} colours{% endif %}{% endwith %}</p>{% endif %}
@@ -25,7 +25,6 @@
     <p class="mk-card__stock{% if not product.stock %} mk-card__stock--out{% elif product.stock <= 5 %} mk-card__stock--low{% endif %}">{% if not product.stock %}Out of stock{% elif product.stock <= 5 %}Only {{ product.stock }} left{% else %}In stock{% endif %}</p>
     <p class="mk-card__moq">MOQ: {{ product|units }}{% if product.sold %}<span class="mk-card__sold">{{ product.sold }} sold</span>{% endif %}</p>
     {% endif %}
-    {% if product.review_count and not compact %}<p class="mk-card__rating"><span aria-hidden="true">{% icon "star" 13 %}</span><b>{{ product.review_average|floatformat:1 }}</b><span>({{ product.review_count }} review{{ product.review_count|pluralize }})</span><span class="sr-only">out of 5</span></p>{% endif %}
     {% if not compact %}<p class="mk-card__meta"><span class="mk-store">{% icon "store" 14 %}{{ BRAND.name }}</span><span title="Ships from {{ product.origin_name }}">{% icon "map-pin" 13 %}{{ product.origin_name }}</span></p>
     {% if product.buyer_protection %}<p class="mk-card__protect">{% icon "shield" 13 %}Buyer protection</p>{% endif %}{% endif %}
     <div class="mk-card__actions">

@@ -14,7 +14,8 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
 from django.db.models.functions import TruncDate, TruncMonth
-from django.shortcuts import get_object_or_404, redirect
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -22,7 +23,7 @@ from django.views.decorators.http import require_POST
 from apps.catalog.models import Product
 from apps.marketplace.forms import MessageForm
 from apps.marketplace.models import Conversation, Message, MessageNotification, answering_staff
-from apps.marketplace.trade import mark_seen
+from apps.marketplace.trade import form_error, mark_seen, number, present, updates, wants_json
 
 from ..access import staff
 from ..audit import audit
@@ -50,7 +51,8 @@ def visible(user):
 
 def unread_q():
     """Buyer messages newer than the last time staff opened the conversation."""
-    return Q(messages__from_buyer=True) & (Q(staff_seen_at__isnull=True) | Q(messages__created_at__gt=F("staff_seen_at")))
+    return Q(messages__from_buyer=True, messages__deleted_at=None) & (
+        Q(staff_seen_at__isnull=True) | Q(messages__created_at__gt=F("staff_seen_at")))
 
 
 def waiting_count(user):
@@ -72,7 +74,7 @@ def stats(found):
     day = timezone.now() - timedelta(days=1)
     return {
         "total": found.count(),
-        "unread": Message.objects.filter(conversation__in=found, from_buyer=True).filter(
+        "unread": Message.objects.filter(conversation__in=found, from_buyer=True, deleted_at=None).filter(
             Q(conversation__staff_seen_at__isnull=True) | Q(created_at__gt=F("conversation__staff_seen_at"))).count(),
         "new": found.filter(first_response_at__isnull=True, status=Conversation.Status.OPEN).count(),
         "waiting": found.filter(status=Conversation.Status.OPEN, last_from_buyer=True).count(),
@@ -91,7 +93,8 @@ def centre(request):
     check_access(request)
     user = request.user
     base = visible(user)
-    found = base.select_related("buyer", "product", "assigned_to").annotate(unread=Count("messages", filter=unread_q()))
+    found = base.select_related("buyer", "product", "assigned_to").annotate(
+        unread=Count("messages", filter=unread_q())).order_by("-updated_at", "-id")
     state = request.GET.get("state", "all")
     if state == "unread":
         found = found.filter(unread__gt=0)
@@ -115,27 +118,34 @@ def centre(request):
     listing = Paginator(found, 25).get_page(request.GET.get("page"))
     for c in listing:
         c.last = c.messages.order_by("-created_at", "-id").first()
+    query = request.GET.copy()
+    query.pop("c", None)
+    query.pop("list", None)
+    if "list" in request.GET:  # the list and the numbers above it refreshing themselves
+        return render(request, "dashboard/_message_list.html", {
+            "listing": listing, "state": state, "term": term, "stats": stats(base), "query": query.urlencode(),
+            "current_id": number(request, "list", None), "waiting": waiting_count(user)})
 
     current, chat, form, tiers, product, product_text = None, [], None, [], None, ""
     if pk := request.GET.get("c"):
         current = get_object_or_404(base.select_related("buyer", "product", "assigned_to"),
                                     pk=pk if str(pk).isdigit() else 0)
         mark_seen(current, user, "staff_seen_at")
-        chat = list(current.messages.select_related("sender"))
-        for m in chat:
-            m.mine = not m.from_buyer and m.by_staff
-            m.read = current.seen_by_other_side(m)
+        chat = present(current, list(current.messages.select_related("sender")), user, "staff")
+        for c in listing:
+            if c.pk == current.pk:
+                c.unread = 0  # it is open now
         form = MessageForm()
         product = current.product and Product.objects.prefetch_related("price_tiers", "images").filter(
             pk=current.product_id).first()
         tiers = product.tier_rows if product else []
         product_text = product_summary(request, current, product, tiers)
-    query = request.GET.copy()
-    query.pop("c", None)
     return page(request, "dashboard/messages.html", "messages", "Messages", {
         "listing": listing, "state": state, "term": term, "filters": FILTERS, "stats": stats(base),
-        "current": current, "chat": chat, "form": form, "product": product, "tiers": tiers,
-        "product_text": product_text,
+        "current": current, "current_id": current and current.pk, "chat": chat, "form": form,
+        "orders": current.buyer.orders.only("pk", "number", "created_at", "status", "total")[:4]
+        if current and user.has_perm("orders.view_order") else None,
+        "product": product, "tiers": tiers, "product_text": product_text,
         "can_reply": current is not None and (answers(user) or current.assigned_to_id == user.pk),
         "can_manage": answers(user), "staff_list": answering_staff().order_by("first_name", "email"),
         "query": query.urlencode(), "last_id": chat[-1].pk if chat else 0,
@@ -181,9 +191,14 @@ def reply(request, pk):
     if form.is_valid():
         conversation.add_message(request.user, form.cleaned_data["body"], from_buyer=False, by_staff=True,
                                  attachment=form.cleaned_data.get("attachment"))
+        if wants_json(request):
+            return JsonResponse({"ok": True, **updates(request, conversation, "staff", number(request, "after"),
+                                                       number(request, "since", None))})
         flash.success(request, "Reply sent. The buyer sees it under My account → Messages.")
+    elif wants_json(request):
+        return JsonResponse({"ok": False, "message": form_error(form)}, status=400)
     else:
-        flash.error(request, " ".join(e for errors in form.errors.values() for e in errors))
+        flash.error(request, form_error(form))
     return back(conversation, request)
 
 

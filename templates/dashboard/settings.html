@@ -2,9 +2,9 @@
 {% block content %}
 <form method="post" enctype="multipart/form-data" class="settings" novalidate>{% csrf_token %}
 {% if form.errors %}<div class="alert alert--error" role="alert"><p>Please correct the highlighted fields.</p>{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
-<div class="settings__layout"><nav class="settings__nav" aria-label="Sections">{% for title, fields in sections %}<a href="#s-{{ forloop.counter }}">{{ title }}</a>{% endfor %}</nav>
-<div class="stack">{% for title, fields in sections %}<section class="card" id="s-{{ forloop.counter }}"><h2>{{ title }}</h2>
+<div class="settings__layout"><nav class="settings__nav" aria-label="Sections">{% for title, fields in sections %}<a href="#{{ title|slugify }}">{{ title }}</a>{% endfor %}<hr>{% if perms.payments.view_payment %}<a href="{% url 'dashboard:payments' %}">Payment methods {% icon "arrow-right" 14 %}</a>{% endif %}{% if user.is_superuser %}<a href="{% url 'dashboard:staff' %}">Staff {% icon "arrow-right" 14 %}</a><a href="{% url 'dashboard:health' %}">System health {% icon "arrow-right" 14 %}</a><a href="{% url 'dashboard:backups' %}">Backups {% icon "arrow-right" 14 %}</a>{% endif %}</nav>
+<div class="stack">{% for title, fields in sections %}<section class="card" id="{{ title|slugify }}"><h2>{{ title }}</h2>
 {% if title == "Colours" %}<p class="hint">The shop's colours. Keep text dark on light backgrounds so it stays easy to read.</p>{% elif title == "Text messages" %}<p class="hint">{% if sms_ready %}SMS sending is set up.{% else %}<span class="pill pill--pending-config">Pending configuration</span> Messages are saved but not sent until an SMS provider is added to <code>.env</code> (SMS_API_URL, SMS_API_KEY, SMS_SENDER_ID).{% endif %} Tick which order updates customers receive by text message.</p>{% elif title == "Advertising tracking" %}<p class="hint">Only the IDs. Leave empty to turn tracking off. The privacy page mentions them automatically when they are on.</p>{% endif %}
-<div class="form form--grid{% if title == 'Colours' %} form--colors{% endif %}">{% for f in fields %}{% include "dashboard/_field.html" %}{% endfor %}</div></section>{% endfor %}
+<div class="form form--grid switch{% if title == 'Colours' %} form--colors{% endif %}">{% for f in fields %}{% include "dashboard/_field.html" %}{% endfor %}</div></section>{% endfor %}
 <div class="savebar savebar--sticky"><button class="btn">Save settings</button></div></div></div></form>
 {% endblock %}

@@ -1,8 +1,9 @@
 <dialog class="panel panel--left" id="menu" aria-label="Menu"><button class="close" data-close aria-label="Close">{% icon "x" 24 %}</button>
   <nav>
     {% if not user.is_authenticated %}<div class="menu-auth">{% include "includes/auth_links.html" with kind="menu-auth" icons=1 %}</div>{% endif %}
-    {% if season %}<a href="{{ season.get_absolute_url }}">{{ season.name }}</a>{% endif %}<a href="{% url 'catalog:new' %}">New Arrivals</a>
-    {% for c in MENU.tree %}{% if c.children %}<details name="menu"><summary>{{ c.label }} {% icon "chevron-down" 20 %}</summary><a href="{{ c.url }}">All {{ c.label }}</a>{% for child in c.children %}<a href="{{ child.url }}">{{ child.name }}</a>{% endfor %}</details>{% else %}<a href="{{ c.url }}">{{ c.label }}</a>{% endif %}{% endfor %}{% if MENU.collections %}<details name="menu"><summary>Collections {% icon "chevron-down" 20 %}</summary>{% for c in MENU.collections %}<a href="{{ c.url }}">{{ c.name }}</a>{% endfor %}</details>{% endif %}
+    {# Same order as the category bar: Sneakers, Men, Women, Sandals, Formal, New Arrivals, Offers. #}
+    {% for c in MENU.tree %}{% if c.children %}<details name="menu"{% if forloop.first %} open{% endif %}><summary>{{ c.label }} {% icon "chevron-down" 20 %}</summary><a href="{{ c.url }}">All {{ c.label }}</a>{% for child in c.children %}<a href="{{ child.url }}">{{ child.name }}</a>{% endfor %}</details>{% else %}<a href="{{ c.url }}">{{ c.label }}</a>{% endif %}{% endfor %}
+    {% for c in MENU.links %}<a href="{{ c.url }}">{{ c.name }}</a>{% endfor %}{% if season %}<a href="{{ season.get_absolute_url }}">{{ season.name }}</a>{% endif %}{% if MENU.collections %}<details name="menu"><summary>Collections {% icon "chevron-down" 20 %}</summary>{% for c in MENU.collections %}<a href="{{ c.url }}">{{ c.name }}</a>{% endfor %}</details>{% endif %}
     {% if MENU.offers %}<a href="{% url 'catalog:sale' %}">Offers</a>{% endif %}<a href="{% url 'core:size_guide' %}">Size guide</a><a href="{% url 'accounts:orders' %}">My orders</a><a href="{% url 'orders:track' %}">Track order</a><a href="{% url 'core:contact' %}">Help</a>{% if user.is_staff %}<a href="{% url 'dashboard:overview' %}">Dashboard</a>{% endif %}
   </nav>
 </dialog>

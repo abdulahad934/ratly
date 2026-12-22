@@ -1,12 +1,12 @@
 """Customer contact with the store: messages and product inquiries, quotation requests (RFQ) and samples.
 
-AVENZO sells every product itself. Staff with the marketplace.answer_buyers permission answer for the store.
+The store sells every product itself. Staff with the marketplace.answer_buyers permission answer for the store.
 """
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, MaxValueValidator, MinValueValidator
-from django.db import models
-from django.db.models import Q
+from django.db import models, transaction
+from django.db.models import F, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -76,7 +76,8 @@ class Conversation(models.Model):
     product_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     product_moq = models.PositiveIntegerField(null=True, blank=True)
     product_url = models.CharField(max_length=255, blank=True)
-    # Who answered: the store's name when the conversation started (older conversations may name a former seller).
+    # A former seller who answered before the store sold everything itself. Empty means the store, which is always
+    # shown under its current name (see seller_name).
     supplier_name = models.CharField("answered by", max_length=150, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(default=timezone.now, db_index=True)
@@ -86,6 +87,8 @@ class Conversation(models.Model):
     buyer_seen_at = models.DateTimeField(null=True, blank=True)
     seller_seen_at = models.DateTimeField(null=True, blank=True)
     staff_seen_at = models.DateTimeField(null=True, blank=True)
+    # Goes up with every sent, edited or deleted message, so an open chat can ask for what changed since.
+    revision = models.PositiveIntegerField(default=0, editable=False)
 
     class Meta:
         ordering = ["-updated_at"]
@@ -121,8 +124,42 @@ class Conversation(models.Model):
             self.product_image = photo.image.name if photo and photo.image else ""
             self.product_price, self.product_moq = product.current_price, product.moq
             self.product_url = product.get_absolute_url()
-        self.supplier_name = store_name()
 
+    def next_revision(self):
+        """Call inside a transaction: the update holds this conversation's row, so revisions appear in order."""
+        Conversation.objects.filter(pk=self.pk).update(revision=F("revision") + 1)
+        self.revision = Conversation.objects.values_list("revision", flat=True).get(pk=self.pk)
+        return self.revision
+
+    @transaction.atomic
+    def edit_message(self, message, body):
+        """Change the text. Returns False when the message was deleted in the meantime."""
+        revision = self.next_revision()
+        message.refresh_from_db()
+        if message.deleted_at:
+            return False
+        if body != message.body:
+            message.body = body
+            message.full_clean(exclude=["conversation", "sender", "attachment"])
+            message.edited_at, message.revision = timezone.now(), revision
+            message.save(update_fields=["body", "edited_at", "revision"])
+        return True
+
+    @transaction.atomic
+    def delete_message(self, message):
+        """Soft delete: the row stays, both sides see "Message deleted" and the content is no longer sent to anyone."""
+        revision = self.next_revision()
+        message.refresh_from_db()
+        if message.deleted_at:
+            return
+        message.deleted_at, message.revision = timezone.now(), revision
+        message.save(update_fields=["deleted_at", "revision"])
+        # Who is waiting for whom follows from the messages that are left.
+        last = self.messages.filter(deleted_at=None).order_by("-created_at", "-id").first()
+        self.last_from_buyer = bool(last and last.from_buyer)
+        self.save(update_fields=["last_from_buyer"])
+
+    @transaction.atomic
     def add_message(self, sender, body, *, from_buyer, by_staff=False, attachment=None):
         """Save a message, update who is waiting for whom, and notify the other side."""
         now = timezone.now()
@@ -131,6 +168,7 @@ class Conversation(models.Model):
             message.attachment = attachment
             message.attachment_name = attachment.name[:150]
         message.full_clean(exclude=["conversation", "sender"])
+        message.revision = self.next_revision()
         message.save()
         self.updated_at, self.last_from_buyer = now, from_buyer
         fields = ["updated_at", "last_from_buyer"]
@@ -162,7 +200,7 @@ class Conversation(models.Model):
         """Messages from the other side newer than this person's last visit."""
         mine = self.buyer_id == user.pk
         seen = self.buyer_seen_at if mine else self.seller_seen_at
-        found = self.messages.filter(from_buyer=not mine)
+        found = self.messages.filter(from_buyer=not mine, deleted_at=None)
         return found.filter(created_at__gt=seen).count() if seen else found.count()
 
 
@@ -176,12 +214,20 @@ class Message(models.Model):
                                   validators=[FileExtensionValidator(ATTACHMENT_TYPES), validate_attachment])
     attachment_name = models.CharField(max_length=150, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, blank=True, editable=False)
+    deleted_at = models.DateTimeField(null=True, blank=True, editable=False)
+    revision = models.PositiveIntegerField(default=0, editable=False)  # the conversation's revision at its last change
 
     class Meta:
         ordering = ["created_at", "id"]
 
     def __str__(self):
-        return self.body[:60] or self.attachment_name
+        return self.preview[:60]
+
+    @property
+    def preview(self):
+        """One line for conversation lists."""
+        return "Message deleted" if self.deleted_at else self.body or self.attachment_name
 
     def clean(self):
         if not self.body.strip() and not self.attachment:

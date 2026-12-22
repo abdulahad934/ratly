@@ -1,0 +1,4 @@
+{# One product's review entry for the signed-in customer: state "can" shows Write a review (opens the shared form in _review_dialog.html), "pending" and "published" say where their review is. Anything else shows nothing. Use: include with state, product, next (the page to come back to). #}
+{% if state == "can" %}<button type="button" class="review-cta" data-review="{% url 'catalog:review' product.slug %}" data-review-name="{{ product.name }}" data-review-next="{{ next }}">{% icon "star" 15 %}Write a review<span class="sr-only">: {{ product.name }}</span></button>
+{% elif state == "pending" %}<p class="review-state">{% icon "clock" 15 %}Your review is waiting for approval</p>
+{% elif state == "published" %}<p class="review-state review-state--done">{% icon "badge-check" 15 %}Your review is published</p>{% endif %}

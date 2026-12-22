@@ -7,8 +7,15 @@ from .models import (ATTACHMENT_MAX_MB, ATTACHMENT_TYPES, Quote, QuotationReques
                      validate_attachment)
 
 
+class MessageText(forms.CharField):
+    """The text exactly as typed, in any language. Browsers send line breaks as two characters; one is kept, so the
+    length limit is the same here as in the page."""
+    def to_python(self, value):
+        return super().to_python(value).replace("\r\n", "\n")
+
+
 class MessageForm(forms.Form):
-    body = forms.CharField(label="Message", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    body = MessageText(label="Message", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
     attachment = forms.FileField(
         label="Attach a photo or PDF", required=False,
         validators=[FileExtensionValidator(ATTACHMENT_TYPES), validate_attachment],

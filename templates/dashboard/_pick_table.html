@@ -1,0 +1,10 @@
+{# Tick products and give each a position (1 first). Used by the homepage rows and the offer popup. #}
+<div class="table-wrap"><table class="table pick-table"><caption class="sr-only">{{ caption }}</caption><thead><tr><th class="c">Show</th><th>Product</th><th class="r">Price</th><th class="c">Position</th>{% if status_col %}<th>{{ status_col }}</th>{% endif %}</tr></thead><tbody>
+{% for p in lines %}<tr{% if p.picked %} class="is-picked"{% endif %}>
+<td class="c"><input type="checkbox" name="pick" value="{{ p.pk }}" id="pick-{{ p.pk }}"{% if p.picked %} checked{% endif %}{% if not can_save %} disabled{% endif %}></td>
+<td><label class="pick-table__name" for="pick-{{ p.pk }}">{% with img=p.primary_image %}{% if img %}<img src="{{ img.image|thumb:200 }}" alt="" width="40" height="40" loading="lazy">{% else %}<span class="pick-table__none">{% icon "image" 16 %}</span>{% endif %}{% endwith %}<span>{{ p.name }}<small class="muted">{{ p.sku }}</small></span></label></td>
+<td class="r nowrap">{% if p.discount_price and p.discount_price < p.price %}<b>{{ p.discount_price|bdt }}</b> <s class="muted">{{ p.price|bdt }}</s><br><small class="save-note">Save {{ p.saving|bdt }}</small>{% else %}{{ p.price|bdt }}{% endif %}</td>
+<td class="c"><input class="input input--pos" type="number" min="1" max="99" name="pos_{{ p.pk }}" value="{{ p.spot }}" aria-label="Position of {{ p.name }}"{% if not can_save %} disabled{% endif %}></td>
+{% if status_col %}<td>{% if p.on_home %}<span class="pill pill--live">On the homepage</span>{% elif p.ready is False %}<span class="pill pill--off">Not shown: no photo, stock or sale price</span>{% elif p.picked %}<span class="pill pill--draft">Ticked</span>{% endif %}</td>{% endif %}</tr>
+{% empty %}<tr><td class="empty" colspan="5">{{ empty }}</td></tr>{% endfor %}
+</tbody></table></div>

@@ -38,7 +38,7 @@ class ProductForm(forms.ModelForm):
     class Meta:
         model = Product
         fields = ["name", "sku", "barcode", "category", "brand", "style", "upper_material", "lining", "sole_material",
-                  "closure", "made_in", "size_chart", "price", "discount_price", "cost_price", "status",
+                  "closure", "cut", "made_in", "size_chart", "price", "discount_price", "cost_price", "status",
                   "description", "details", "is_featured", "is_new_arrival", "is_bestseller", "slider_order", "seo_title",
                   "seo_description", "moq", "unit", "dropshipping", "buyer_protection",
                   "sample_price", "sample_max_quantity", "ships_from", "ships_from_city", "dispatch_days", "video"]

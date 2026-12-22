@@ -6,10 +6,18 @@ from django.middleware.csrf import get_token
 from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.html import format_html, format_html_join
+from django.utils.safestring import mark_safe
 
 from apps.core.templatetags.store import bdt, icon, thumb
 
 register = template.Library()
+
+
+@register.simple_tag
+def stars(rating):
+    return format_html('<span class="stars" role="img" aria-label="{} out of 5">{}</span>', rating, format_html_join(
+        "", '<span{}>{}</span>', ((mark_safe(' class="on"') if n <= rating else "", icon("star", 14))
+                                   for n in range(1, 6))))
 
 
 @register.simple_tag(takes_context=True)
@@ -17,9 +25,40 @@ def cell(context, value):
     """One table cell from common.link / badge / money / image / plain values."""
     if isinstance(value, dict):
         if "href" in value:
-            external = value["href"].startswith("http")
-            return format_html('<a class="cell-link" href="{}"{}>{}</a>', value["href"],
-                               ' target="_blank" rel="noopener"' if external else "", value["text"] or "-")
+            extra = ""
+            if value["href"].startswith("http"):
+                extra = mark_safe(' target="_blank" rel="noopener"')
+            elif value.get("panel"):
+                extra = mark_safe(" data-panel")
+            text = format_html('<a class="cell-link" href="{}"{}>{}</a>', value["href"], extra, value["text"] or "-")
+            if value.get("sub"):
+                text = format_html('{}<small>{}</small>', text, value["sub"])
+            photo = value.get("photo")
+            if "tree" in value:
+                toggle = (format_html('<button type="button" class="tree" data-tree="{}" aria-expanded="false" aria-label='
+                                      '"Subcategories of {}">{}</button>', value["tree"], value["text"],
+                                      icon("chevron-down", 15)) if value["tree"] else mark_safe('<span class="tree"></span>'))
+                return format_html('<span class="rec">{}<span class="rec__text">{}</span></span>', toggle, text)
+            if photo is None:
+                return format_html('<span class="rec__text">{}</span>', text) if value.get("sub") else text
+            picture = (format_html('<img class="thumb" src="{}" alt="" loading="lazy">', thumb(photo, 200)) if photo
+                       else format_html('<span class="thumb thumb--empty">{}</span>', icon("image", 18)))
+            return format_html('<span class="rec">{}<span class="rec__text">{}</span></span>', picture, text)
+        if "switch" in value:
+            return format_html('<form method="post" action="{}" class="cell-form" data-inline><input type="hidden" '
+                               'name="csrfmiddlewaretoken" value="{}"><button class="switch-btn" role="switch" '
+                               'aria-checked="{}" aria-label="{}"></button></form>', value["switch"],
+                               get_token(context["request"]), "true" if value["on"] else "false", value["label"])
+        if "move" in value:
+            return format_html(
+                '<form method="post" action="{}" class="cell-form" data-inline><input type="hidden" '
+                'name="csrfmiddlewaretoken" value="{}"><button class="move move--up" name="move" value="up" '
+                'aria-label="Move {} up"{}>{}</button><button class="move" name="move" value="down" '
+                'aria-label="Move {} down"{}>{}</button></form>', value["move"], get_token(context["request"]),
+                value["label"], mark_safe(" disabled") if value["first"] else "", icon("chevron-down", 15),
+                value["label"], mark_safe(" disabled") if value["last"] else "", icon("chevron-down", 15))
+        if "stars" in value:
+            return stars(value["stars"])
         if "badge" in value:
             return format_html('<span class="pill pill--{}">{}</span>', value["badge"], value["text"])
         if "money" in value:
@@ -77,6 +116,16 @@ def change(value, invert=False):
     return format_html('<span class="trend trend--{}">{} {}%</span><span class="trend-note"> vs previous period</span>',
                        "up" if good else "down", icon("trending-up" if value >= 0 else "trending-down", 14),
                        f"{abs(value):g}")
+
+
+@register.simple_tag
+def trend(value, note="", invert=False):
+    """A small "+12.4%" chip, shown only when there is an earlier period to compare with."""
+    if not value:
+        return ""
+    good = (value > 0) != invert
+    return format_html('<span class="trend trend--{}" title="{}">{}{:g}%<span class="sr-only"> {}</span></span>',
+                       "up" if good else "down", note, "+" if value > 0 else "−", float(abs(value)), note)
 
 
 @register.simple_tag

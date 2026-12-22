@@ -1,0 +1,15 @@
+{# The one review form, shared by My Orders and the product's Reviews tab. A Write a review button ([data-review]) opens it for its product (shop.js). The server checks the delivered order, one review per product, and keeps it for approval. Needs css/store.css. #}
+<dialog class="review-dialog" id="review-dialog" aria-labelledby="review-dialog-title">
+  <form method="post" action="" data-review-form>
+    {% csrf_token %}<input type="hidden" name="next" value="">
+    <div class="review-dialog__head"><h2 id="review-dialog-title">Write a review</h2><button type="button" class="review-dialog__close" data-close aria-label="Close">{% icon "x" 22 %}</button></div>
+    <p class="review-dialog__product" data-review-product></p>
+    <fieldset class="stars-input"><legend>Your rating <span class="req" aria-hidden="true">*</span></legend>
+      <div class="stars-input__row">{% for n in "12345" %}<input type="radio" id="review-star-{{ n }}" name="rating" value="{{ n }}" required><label for="review-star-{{ n }}" title="{{ n }} star{{ n|pluralize }}">{% icon "star" 30 %}<span class="sr-only">{{ n }} star{{ n|pluralize }}</span></label>{% endfor %}</div>
+    </fieldset>
+    <label class="review-dialog__field">Title <small>(optional)</small><input type="text" name="title" maxlength="100"></label>
+    <label class="review-dialog__field">Your review <span class="req" aria-hidden="true">*</span><textarea name="body" rows="5" maxlength="2000" required placeholder="How do they fit and feel? How is the quality?"></textarea></label>
+    <p class="review-dialog__note">{% icon "shield-check" 15 %}Reviews come only from customers whose order was delivered. We check each one before it is published.</p>
+    <div class="review-dialog__actions"><button type="button" class="mk-btn mk-btn--outline" data-close>Cancel</button><button class="mk-btn">Send review</button></div>
+  </form>
+</dialog>

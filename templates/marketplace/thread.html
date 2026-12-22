@@ -1,9 +1,21 @@
 {% extends "accounts/base.html" %}
-{% block account %}<p><a class="link" href="{% url 'marketplace:inbox' %}{% if side == 'staff' %}?box=selling{% endif %}">← All messages</a></p>
-<div class="mk-panel__row"><h2>{{ conversation.subject }}</h2><span class="mk-state mk-state--{% if conversation.status == 'open' %}active{% else %}closed{% endif %}" data-thread-status>{{ conversation.get_status_display }}</span></div>
-<p class="mk-muted">{% if as_buyer %}With {{ BRAND.name }}{% else %}Customer: {{ conversation.buyer_name|default:conversation.buyer.label }}{% endif %}{% if conversation.quantity %} · Quantity {{ conversation.quantity }}{% endif %} · Started {{ conversation.created_at|date:"j M Y" }}</p>
-{% include "marketplace/_conversation_product.html" %}
-<ol class="mk-chat" data-chat data-updates="{% url 'marketplace:thread_updates' conversation.pk %}" data-last="{{ last_id }}" aria-live="polite">{% include "marketplace/_messages.html" %}</ol>
-{% if replying %}<form method="post" enctype="multipart/form-data" class="mk-form" novalidate>{% csrf_token %}{% include "includes/form.html" %}<button class="mk-btn">{% icon "send" 16 %}Send</button></form>
-{% if conversation.status == "resolved" %}<p class="mk-muted mk-small">This conversation was marked resolved. Sending a new message opens it again.</p>{% endif %}{% endif %}
-<p class="mk-muted mk-small">New messages appear here automatically while this page is open.</p>{% endblock %}
+{% block assets %}<link rel="stylesheet" href="{% static 'css/chat.css' %}"><script src="{% static 'js/chat.js' %}" defer></script>{% endblock %}
+{% block account %}<div class="chat-title"><h2>Messages</h2><a class="link" href="{% url 'marketplace:notifications' %}">Notifications</a></div>
+<div class="chat-shell">{% include "marketplace/_convos_pane.html" %}
+<section class="chat-pane" aria-label="Conversation">
+  <header class="chat-head"><a class="chat-head__back" href="{% url 'marketplace:inbox' %}{% if side == 'staff' %}?box=selling{% endif %}" aria-label="All messages">{% icon "arrow-left" 20 %}</a>
+    <span class="chat-head__mark" aria-hidden="true">{% if as_buyer %}{{ BRAND.name|slice:":1" }}{% else %}{{ conversation.buyer_name|default:"?"|slice:":1" }}{% endif %}</span>
+    <div><h3>{% if as_buyer %}{{ BRAND.name }} support{% else %}{{ conversation.buyer_name|default:conversation.buyer.label }}{% endif %}</h3><p>{{ conversation.subject }}{% if conversation.quantity %} · Quantity {{ conversation.quantity }}{% endif %}</p></div>
+    <span class="mk-state mk-state--{% if conversation.status == 'open' %}active{% else %}closed{% endif %}" data-thread-status>{{ conversation.get_status_display }}</span></header>
+  {% include "marketplace/_conversation_product.html" %}
+  <div class="chat-log"><ol class="chat" data-chat data-lenis-prevent data-updates="{% url 'marketplace:thread_updates' conversation.pk %}{% if side == 'staff' %}?side=staff{% endif %}" data-last="{{ last_id }}" data-revision="{{ conversation.revision }}" role="log" aria-label="Messages" tabindex="0">{% include "marketplace/_messages.html" %}</ol>
+    <button type="button" class="chat-jump" data-chat-jump hidden>{% icon "chevron-down" 16 %}<span>New messages</span></button></div>
+  {% if replying %}<form method="post" action="{{ conversation.get_absolute_url }}" enctype="multipart/form-data" class="chat-composer" data-composer novalidate>{% csrf_token %}
+    <div class="chat-error" data-composer-error role="alert">{% for errors in form.errors.values %}{{ errors.as_text }}{% endfor %}</div>
+    <div class="chat-file" data-file-chip hidden>{% icon "file-text" 16 %}<span></span><button type="button" data-file-clear aria-label="Remove the file">{% icon "x" 16 %}</button></div>
+    <div class="chat-composer__row"><label class="chat-attach" title="Attach a photo or PDF">{% icon "image-plus" 21 %}<span class="sr-only">Attach a photo or PDF, up to 10 MB</span><input type="file" name="attachment" accept=".jpg,.jpeg,.png,.webp,.pdf" data-file></label>
+      <label class="sr-only" for="chat-body">Message</label><textarea class="chat-text" id="chat-body" name="body" rows="1" maxlength="2000" dir="auto" placeholder="Write in বাংলা or English…">{{ form.body.value|default:"" }}</textarea>
+      <button class="chat-send" aria-label="Send">{% icon "send" 19 %}</button></div>
+    <p class="chat-hint">Ctrl + Enter sends.{% if conversation.status == "resolved" %} This conversation was marked resolved; a new message opens it again.{% endif %}</p>
+  </form>{% endif %}
+</section></div>{% include "marketplace/_chat_ui.html" %}{% endblock %}

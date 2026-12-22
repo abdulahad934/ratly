@@ -1,0 +1,14 @@
+{% extends "dashboard/base.html" %}{% load dash store %}
+{% block actions %}<a class="btn btn--small btn--outline" href="/?preview=1#{{ row.key }}" target="_blank" rel="noopener">{% icon "eye" 16 %}Preview</a>{% endblock %}
+{% block content %}
+<p class="intro"><b>Who can appear:</b> {{ rule }} The row shows up to {{ limit }}. Prices and savings come from the product and its running sale.</p>
+{% if error %}<div class="alert alert--error" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+<section class="card card--form"><div class="card__head"><h2>Row settings</h2></div><div class="form form--grid">
+{% for f in form.visible_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+</div><p class="hint">Automatic order: {{ automatic_order }}</p></section>
+<section class="card card--table"><div class="card__head"><h2>Eligible products</h2><span class="muted">For Chosen: tick the products and number them 1, 2, 3… Only eligible products are listed; one that stops being eligible drops out by itself.</span></div>
+{% include "dashboard/_pick_table.html" with caption="Eligible products" status_col="On the homepage" empty="No product is eligible yet." %}
+</section>
+{% if can_save %}<div class="savebar savebar--sticky"><button class="btn">Save row</button><a class="btn btn--outline" href="{% url 'dashboard:sliders' %}">Cancel</a></div>{% endif %}
+</form>{% endblock %}

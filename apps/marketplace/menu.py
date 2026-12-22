@@ -6,7 +6,7 @@ from django.core.cache import cache
 from django.db.models import Count, F
 from django.db.models.signals import m2m_changed, post_delete, post_save
 
-CACHE_KEY = "market:category-tree:v6"
+CACHE_KEY = "market:category-tree:v7"
 FOR_YOU = 24
 
 # "Shop by Category" on the homepage: every subcategory that has products and a picture (the main category itself
@@ -92,14 +92,19 @@ def _photo_by_category():
 STYLE_LINKS = (("sandals", "Sandals"), ("sneakers", "Sneakers"), ("formal", "Formal"))
 
 
-def style_tiles(used):
+def style_links(departments):
+    """The style families that are not already a department of their own (Sneakers is one since 2026-12)."""
+    return [(style, name) for style, name in STYLE_LINKS if name not in departments]
+
+
+def style_tiles(used, departments=()):
     """Shop by Category tiles for the big style families in stock, each with the photo of one of its products
     (one that no other tile shows, when there is one)."""
     from django.urls import reverse
     from apps.catalog.models import Product
     from apps.core.templatetags.store import thumb
     shop, tiles = reverse("catalog:category", args=["footwear"]), []
-    for style, name in STYLE_LINKS:
+    for style, name in style_links(departments):
         products = Product.objects.visible().footwear().filter(category__style=style).prefetch_related("images")
         photos = [p.primary_image.image for p in products[:12] if p.primary_image]
         if photos:
@@ -109,7 +114,7 @@ def style_tiles(used):
     return tiles
 
 
-def quick_links(has_footwear):
+def quick_links(has_footwear, departments=()):
     """The compact bar after the departments: big style families, then new arrivals and offers. Only what has stock."""
     from django.urls import reverse
     from apps.catalog.models import Product
@@ -118,7 +123,7 @@ def quick_links(has_footwear):
     if has_footwear:
         used = set(visible.footwear().order_by().values_list("category__style", flat=True).distinct())
         shop = reverse("catalog:category", args=["footwear"])
-        for style, name in STYLE_LINKS:
+        for style, name in style_links(departments):
             if style in used:
                 links.append({"name": name, "url": f"{shop}?style={style}"})
     if visible.filter(is_new_arrival=True).exists():
@@ -174,9 +179,10 @@ def build():
     collections = [{"name": c.name, "url": c.get_absolute_url()} for c in Collection.objects.all()
                    if c.visible_products().exists()]
     # Shop by Category on the homepage: the owner's own choice (Trending), otherwise departments and big styles.
-    tiles = picked or (departments + style_tiles(used) if departments else all_subs)
+    labels = {t["label"] for t in tree}
+    tiles = picked or (departments + style_tiles(used, labels) if departments else all_subs)
     return {"tree": tree, "tiles": tiles[:FOR_YOU], "for_you": (picked or all_subs)[:FOR_YOU], "collections": collections,
-            "links": quick_links(any(t["footwear"] for t in tree)),
+            "links": quick_links(any(t["footwear"] for t in tree), labels),
             "offers": visible.on_sale().filter(discount_price__lt=F("price")).exists()}
 
 

@@ -1,28 +1,14 @@
 {% extends "dashboard/base.html" %}
 {% block actions %}<a class="btn btn--small btn--outline" href="{% url 'dashboard:message_analytics' %}">{% icon "chart-column" 16 %}Analytics</a>{% endblock %}
 {% block content %}
-<section class="stats msg-stats" aria-label="Messages at a glance">
-  <a class="stat stat--purple" href="?state=all"><span class="stat__icon">{% icon "message-square" 24 %}</span><span class="stat__body"><span class="stat__label">Conversations</span><strong>{{ stats.total }}</strong></span></a>
-  <a class="stat stat--pink" href="?state=unread"><span class="stat__icon">{% icon "bell" 24 %}</span><span class="stat__body"><span class="stat__label">Unread messages</span><strong>{{ stats.unread }}</strong></span></a>
-  <a class="stat stat--orange" href="?state=pending"><span class="stat__icon">{% icon "clock" 24 %}</span><span class="stat__body"><span class="stat__label">Awaiting reply</span><strong>{{ stats.waiting }}</strong></span></a>
-  <a class="stat stat--blue" href="?state=pending"><span class="stat__icon">{% icon "sparkles" 24 %}</span><span class="stat__body"><span class="stat__label">New, not answered yet</span><strong>{{ stats.new }}</strong></span></a>
-  <a class="stat stat--green" href="?state=all"><span class="stat__icon">{% icon "trending-up" 24 %}</span><span class="stat__body"><span class="stat__label">Active in 24 hours</span><strong>{{ stats.active }}</strong></span></a>
-</section>
+<section class="stats msg-stats" data-live="stats" aria-label="Messages at a glance">{% include "dashboard/_message_stats.html" %}</section>
 
 <div class="msg{% if current %} msg--open{% endif %}">
   {# ---------- Left: conversations ---------- #}
   <section class="card msg-list" aria-label="Conversations">
     <form class="msg-search" method="get"><input type="hidden" name="state" value="{{ state }}"><input type="search" name="q" value="{{ term }}" placeholder="Search customer, product or SKU" aria-label="Search conversations"></form>
     <nav class="msg-filters" aria-label="Filter">{% for key, label in filters %}<a href="?state={{ key }}{% if term %}&q={{ term|urlencode }}{% endif %}"{% if state == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
-    <ul class="msg-items">{% for c in listing %}<li><a href="?{{ query }}{% if query %}&{% endif %}c={{ c.pk }}"{% if current.pk == c.pk %} aria-current="true"{% endif %} class="{% if c.unread %}is-unread{% endif %}">
-      <span class="msg-avatar">{% if c.buyer.profile.avatar %}<img src="{{ c.buyer.profile.avatar.url }}" alt="">{% else %}{{ c.buyer_name|default:"?"|slice:":1"|upper }}{% endif %}</span>
-      <span class="msg-items__body"><span class="msg-items__top"><b>{{ c.buyer_name|default:c.buyer.label }}</b><time>{{ c.updated_at|date:"j M, H:i" }}</time></span>
-        <span class="msg-items__product">{% if c.product_image %}<img src="{{ c.product_image|thumb:200 }}" alt="" width="22" height="22">{% endif %}{{ c.product_name|default:c.subject|truncatechars:42 }}</span>
-        <span class="msg-items__last">{% if c.last %}{% if not c.last.from_buyer %}Store: {% endif %}{{ c.last.body|default:c.last.attachment_name|truncatechars:60 }}{% endif %}</span>
-        <span class="msg-items__tags">{% if c.status == "resolved" %}<em class="pill">Resolved</em>{% elif c.last_from_buyer %}<em class="pill pill--pending">Awaiting reply</em>{% else %}<em class="pill pill--active">Replied</em>{% endif %}{% if c.assigned_to %}<em class="pill">→ {{ c.assigned_to.first_name|default:c.assigned_to.email|truncatechars:14 }}</em>{% endif %}</span></span>
-      {% if c.unread %}<b class="side__badge" aria-label="{{ c.unread }} unread">{{ c.unread }}</b>{% endif %}</a></li>
-    {% empty %}<li class="muted msg-empty">No conversations{% if term or state != "all" %} match this filter{% endif %}. Messages appear here when a customer uses Chat now, Contact us or a product inquiry.</li>{% endfor %}</ul>
-    {% if listing.paginator.num_pages > 1 %}<nav class="msg-pager">{% if listing.has_previous %}<a class="link" href="?state={{ state }}&q={{ term|urlencode }}&page={{ listing.previous_page_number }}">Newer</a>{% endif %}<span class="muted">{{ listing.number }} / {{ listing.paginator.num_pages }}</span>{% if listing.has_next %}<a class="link" href="?state={{ state }}&q={{ term|urlencode }}&page={{ listing.next_page_number }}">Older</a>{% endif %}</nav>{% endif %}
+    <div class="msg-scroll" data-live="items" data-live-list="{% url 'dashboard:messages' %}?{{ query }}&amp;list={{ current_id|default:'' }}">{% include "dashboard/_message_items.html" %}</div>
   </section>
 
   {# ---------- Middle: chat ---------- #}
@@ -30,15 +16,20 @@
     {% if current %}
     <header class="msg-chat__head"><div><a class="link msg-back" href="?{{ query }}">← All</a><h2>{{ current.buyer_name|default:current.buyer.label }}</h2><p class="muted">{{ current.get_kind_display }} · started {{ current.created_at|date:"j M Y, H:i" }}{% if current.quantity %} · wants {{ current.quantity }}{% endif %} · with {{ current.seller_name }}</p></div>
       <span class="pill{% if current.status == 'open' %} pill--active{% endif %}" data-thread-status>{{ current.get_status_display }}</span></header>
-    <ol class="mk-chat msg-bubbles" data-chat data-updates="{% url 'marketplace:thread_updates' current.pk %}" data-last="{{ last_id }}" aria-live="polite">{% include "marketplace/_messages.html" %}</ol>
-    {% if can_reply %}<form class="msg-reply" method="post" action="{% url 'dashboard:message_reply' current.pk %}" enctype="multipart/form-data" novalidate>{% csrf_token %}<input type="hidden" name="query" value="{{ query }}">
+    <div class="chat-log"><ol class="chat" data-chat data-updates="{% url 'marketplace:thread_updates' current.pk %}?side=staff" data-last="{{ last_id }}" data-revision="{{ current.revision }}" role="log" aria-label="Messages" tabindex="0">{% include "marketplace/_messages.html" with conversation=current %}</ol>
+      <button type="button" class="chat-jump" data-chat-jump hidden>{% icon "chevron-down" 16 %}<span>New messages</span></button></div>
+    {% if can_reply %}<form class="msg-reply chat-composer" data-composer method="post" action="{% url 'dashboard:message_reply' current.pk %}" enctype="multipart/form-data" novalidate>{% csrf_token %}<input type="hidden" name="query" value="{{ query }}">
       <div class="msg-tools">
         <button type="button" class="btn btn--small btn--outline" data-insert="{{ product_text }}">{% icon "package" 15 %}Product details</button>
         <button type="button" class="btn btn--small btn--outline" data-insert="{% if current.product_url %}{{ request.scheme }}://{{ request.get_host }}{{ current.product_url }}{% endif %}">{% icon "external-link" 15 %}Product link</button>
         <details class="msg-quote"><summary class="btn btn--small btn--outline">{% icon "file-text" 15 %}Quotation</summary><div><label>Quantity <input type="number" min="1" data-q="qty" value="{{ current.quantity|default:current.product_moq|default:1 }}"></label><label>Unit price (BDT) <input type="number" min="0" step="0.01" data-q="price" value="{{ product.current_price|default:current.product_price|default:'' }}"></label><label>Ready in (days) <input type="number" min="0" data-q="days" value="7"></label><label>Shipping <input type="text" data-q="ship" placeholder="e.g. Express, BDT 950 per carton"></label><button type="button" class="btn btn--small" data-quote>Add to reply</button></div></details>
       </div>
-      <label class="sr-only" for="reply-body">Reply</label><textarea id="reply-body" name="body" rows="3" maxlength="2000" placeholder="Write a reply…" data-reply></textarea>
-      <div class="msg-reply__row"><label class="msg-attach">{% icon "upload" 16 %}<span data-file-label>Attach photo or PDF</span><input type="file" name="attachment" accept=".jpg,.jpeg,.png,.webp,.pdf" data-file></label><button class="btn">{% icon "send" 16 %}Send</button></div>
+      <div class="chat-error" data-composer-error role="alert"></div>
+      <div class="chat-file" data-file-chip hidden>{% icon "file-text" 16 %}<span></span><button type="button" data-file-clear aria-label="Remove the file">{% icon "x" 16 %}</button></div>
+      <div class="chat-composer__row"><label class="chat-attach" title="Attach a photo or PDF">{% icon "image-plus" 21 %}<span class="sr-only">Attach a photo or PDF, up to 10 MB</span><input type="file" name="attachment" accept=".jpg,.jpeg,.png,.webp,.pdf" data-file></label>
+        <label class="sr-only" for="reply-body">Reply</label><textarea class="chat-text" id="reply-body" name="body" rows="1" maxlength="2000" dir="auto" placeholder="বাংলা or English…" data-reply></textarea>
+        <button class="chat-send" aria-label="Send">{% icon "send" 19 %}</button></div>
+      <p class="chat-hint">Ctrl + Enter sends.</p>
     </form>
     {% else %}<p class="muted msg-note">You can read this conversation. Replying needs the "answer buyers" permission or the conversation assigned to you.</p>{% endif %}
     {% else %}<div class="msg-empty-chat">{% icon "message-square" 40 %}<p>Choose a conversation to read it and reply.</p></div>{% endif %}
@@ -60,6 +51,7 @@
       <div class="msg-side__btns">{% if current.product_url and product %}<a class="btn btn--small btn--outline" href="{{ current.product_url }}" target="_blank" rel="noopener">{% icon "external-link" 15 %}View product</a>{% endif %}{% if product and perms.catalog.change_product %}<a class="btn btn--small btn--outline" href="{% url 'dashboard:product' product.pk %}">{% icon "pencil" 15 %}Edit product</a>{% endif %}{% if can_view_customer %}<a class="btn btn--small btn--outline" href="{% url 'dashboard:customer' current.buyer_id %}">{% icon "user" 15 %}View customer</a>{% endif %}</div>
       <h3>Customer</h3>
       <dl class="msg-facts"><div><dt>Name</dt><dd>{{ current.buyer_name }}</dd></div><div><dt>Email</dt><dd>{{ current.buyer_email }}</dd></div><div><dt>Account</dt><dd>#{{ current.buyer_id }}</dd></div></dl>
+      {% if orders is not None %}<h3>Their orders</h3><ul class="msg-orders">{% for o in orders %}<li><a class="cell-link cell-link--id" href="{% url 'dashboard:order' o.pk %}" data-panel>{{ o.number }}</a><span class="pill pill--{{ o.status }}">{{ o.get_status_display }}</span><small>{{ o.created_at|date:"j M Y" }}</small><b>{{ o.total|bdt }}</b></li>{% empty %}<li class="muted">No orders yet.</li>{% endfor %}</ul>{% endif %}
       {% if can_manage %}<h3>Manage</h3>
       <form method="post" action="{% url 'dashboard:message_action' current.pk %}" class="msg-manage">{% csrf_token %}<input type="hidden" name="query" value="{{ query }}">
         {% if current.status == "open" %}<button class="btn btn--small btn--block" name="action" value="resolve">{% icon "circle-check" 15 %}Mark resolved</button>{% else %}<button class="btn btn--small btn--block btn--outline" name="action" value="reopen">{% icon "rotate-ccw" 15 %}Reopen</button>{% endif %}
@@ -70,5 +62,6 @@
     {% else %}<p class="muted">The product, its prices and the customer appear here when you open a conversation.</p>{% endif %}
   </aside>
 </div>
+{% if current %}{% include "marketplace/_chat_ui.html" %}{% endif %}
 {% endblock %}
-{% block scripts %}<script src="{% static 'js/messages-admin.js' %}" defer></script>{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="{% static 'css/chat.css' %}"><script src="{% static 'js/chat.js' %}" defer></script><script src="{% static 'js/messages-admin.js' %}" defer></script>{% endblock %}

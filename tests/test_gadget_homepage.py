@@ -81,7 +81,7 @@ class HomepageTests(GadgetCase):
         deal = self.gadget("Neck Fan", "travel-gadgets", discount_price=1200)
         page = self.page()
         self.assertIn("Neck Fan", self.section(page, "shop_deals"))
-        self.assertIn("<del>", self.section(page, "shop_deals"))  # the normal price, crossed out
+        self.assertIn("% Off</span>", self.section(page, "shop_deals"))  # the saving, under the sale price
         self.assertNotIn("Neck Fan", self.section(page, "catalogue"))
         self.assertIn("More Products", page)
         self.assertEqual(page.count(f'data-product="{deal.pk}"'), 1)
@@ -125,21 +125,28 @@ class HomepageTests(GadgetCase):
         product = self.gadget("Smart Bulb", "led-lighting", is_new_arrival=True)
         variant = product.variants.get()
         from apps.stock import services as stock
-        self.assertIn("Sold Out", self.page())
+        self.assertIn("Sold out</span>", self.page())
         stock.adjust(variant, 3, stock.R.OPENING)
-        self.assertNotIn("Sold Out", self.page().split(f'data-product="{product.pk}"')[1].split("</article>")[0])
-        self.assertIn("Only 3 left", self.client.get(product.category.get_absolute_url()).content.decode())
-        stock.adjust(variant, 20, stock.R.OPENING)
-        self.assertIn("In stock", self.client.get(product.category.get_absolute_url()).content.decode())
+        self.assertNotIn("Sold out", self.page().split(f'data-product="{product.pk}"')[1].split("</article>")[0])
+        # The category page uses the same card: sold out shows on the photo and disables both buttons.
+        listing = self.client.get(product.category.get_absolute_url()).content.decode()
+        card = listing.split(f'data-product="{product.pk}"')[1].split("</article>")[0]
+        self.assertNotIn("Sold out", card)
+        self.assertNotIn(" disabled", card)
+        stock.adjust(variant, -3, stock.R.COUNT)
+        card = self.client.get(product.category.get_absolute_url()).content.decode().split(
+            f'data-product="{product.pk}"')[1].split("</article>")[0]
+        self.assertIn('<span class="pcard__flag">Sold out</span>', card)
+        self.assertEqual(card.count(" disabled>"), 2)
 
     def test_option_products_ask_for_the_option_instead_of_adding_blindly(self):
         product = self.gadget("Phone Case", "mobile-phones-accessories")
         from apps.catalog.models import Size
         product.variants.update(size=Size.objects.create(name="Small"))
         ProductVariant.objects.create(product=product, size=Size.objects.create(name="Large"))
-        card = self.page().split(f'data-product="{product.pk}"')[1].split("</article>")[0]
-        self.assertIn('<option value="">Choose Option</option>', card)
-        self.assertNotIn('type="hidden" name="variant"', card)
+        picker = self.client.get(reverse("catalog:size_picker", args=[product.slug]))
+        self.assertContains(picker, 'data-group="Size"', count=2)
+        self.assertContains(picker, 'name="variant" value=""')
 
     def test_staff_see_what_the_homepage_is_waiting_for(self):
         from apps.core.models import Banner
@@ -308,7 +315,7 @@ class ImportTests(GadgetCase):
         row = page[page.index('id="catalogue"'):]
         self.assertIn("20000 mAh Power Bank", row)
         listing = self.client.get(product.category.get_absolute_url()).content.decode()
-        self.assertEqual(listing.split(f'data-product="{product.pk}"')[1].split("</article>")[0].count("data-slide-to"), 5)
+        self.assertEqual(listing.split(f'data-product="{product.pk}"')[1].split("</article>")[0].count('class="loop__slide"'), 5)
 
     def test_bad_rows_save_nothing(self):
         files = {"ok.jpg": jpeg_bytes(), "fake.jpg": b"<html>not an image</html>"}

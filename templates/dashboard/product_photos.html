@@ -1,10 +1,11 @@
 {% extends "dashboard/base.html" %}{% load dash %}
 {% block subtitle %}<p class="sub">{{ formset.forms|length }} photo{{ formset.forms|length|pluralize }} · the first photo is the main photo on the product card</p>{% endblock %}
-{% block actions %}<a class="btn btn--small btn--outline" href="{% url 'dashboard:product' product.pk %}">{% icon "pencil" 16 %}Product details</a>{% if product.status == "active" %}<a class="btn btn--small btn--outline" href="{{ product.get_absolute_url }}" target="_blank" rel="noopener">{% icon "external-link" 16 %}View in shop</a>{% endif %}{% endblock %}
+{% block actions %}{% if product.status == "active" %}<a class="btn btn--small btn--outline" href="{{ product.get_absolute_url }}" target="_blank" rel="noopener">{% icon "external-link" 16 %}View in shop</a>{% endif %}{% endblock %}
 {% block scripts %}<script src="{% static 'js/gallery.js' %}" defer></script>{% endblock %}
 {% block content %}
+{% include "dashboard/_product_tabs.html" %}
 <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}{{ formset.management_form }}
-{% if formset.non_form_errors or upload.errors %}<div class="alert alert--error" role="alert">{% for e in formset.non_form_errors %}<p>{{ e }}</p>{% endfor %}{% for e in upload.new_images.errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+{% if formset.non_form_errors or upload.errors %}<div class="alert alert--error" role="alert">{% for e in formset.non_form_errors %}<p>{{ e }}</p>{% endfor %}{% for e in upload.non_field_errors %}<p>{{ e }}</p>{% endfor %}{% for e in upload.new_images.errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
 <div class="grid-2-1">
 <div class="stack">
   <section class="card"><div class="card__head"><h2>Photos</h2></div>
@@ -32,6 +33,8 @@
   </section>
   <section class="card"><h2>Add photos</h2>
     <div class="dropzone{% if upload.new_images.errors %} has-error{% endif %}" data-dropzone><span class="dropzone__icon">{% icon "image-plus" 28 %}</span><p><b>Drag photos here</b> or <label class="link" for="{{ upload.new_images.id_for_label }}">choose files</label></p><small class="help">{{ upload.new_images.help_text }} Up to {{ max_photos }} photos per product.</small>{{ upload.new_images }}<ul class="dropzone__preview" data-preview></ul></div>
+    <label class="check" style="margin-top:14px">{{ upload.replace_all }} <span><b>{{ upload.replace_all.label }}</b></span></label>
+    <small class="help">{{ upload.replace_all.help_text }}</small>
   </section>
 </div>
 <div class="stack sticky-side">

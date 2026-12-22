@@ -1,0 +1,10 @@
+{# Hero slide editor: how the background is cropped on a desktop (3:1, centred) and on a phone (taller, centred on the right third), with the product picture and text on top. Updates as you choose files or type (js/banner-crop.js). #}
+<section class="card crop" aria-labelledby="crop-title" data-crop
+  data-image="{% if object.image %}{{ object.image.url }}{% endif %}" data-mobile="{% if object.mobile_image %}{{ object.mobile_image.url }}{% endif %}" data-product="{% if object.product_image %}{{ object.product_image.url }}{% endif %}">
+  <div class="card__head"><h2 id="crop-title">Crop preview</h2><span class="muted">Hero slides. The parts outside the frames are cut off on the store.</span></div>
+  <div class="crop__frames">
+    <figure class="crop__frame crop__frame--desktop"><div class="crop__box"><img class="crop__photo" alt="" data-crop-photo="desktop"><img class="crop__product" alt="" data-crop-product><div class="crop__copy" data-crop-copy><b data-crop-title></b><span class="crop__btn" data-crop-button></span></div></div><figcaption>Desktop: wide 3:1, centred</figcaption></figure>
+    <figure class="crop__frame crop__frame--phone"><div class="crop__box"><img class="crop__photo" alt="" data-crop-photo="phone"><img class="crop__product" alt="" data-crop-product><div class="crop__copy" data-crop-copy><b data-crop-title></b><span class="crop__btn" data-crop-button></span></div></div><figcaption>Phone: <span data-crop-which>background picture</span>, focus on the right</figcaption></figure>
+  </div>
+  <p class="hint" data-crop-empty hidden>Choose a background picture to see the crop.</p>
+</section>

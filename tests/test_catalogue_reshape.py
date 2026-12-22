@@ -162,7 +162,7 @@ class ApplyTests(ReshapeTestCase):
 
     def test_brand_text_is_updated_only_where_unchanged(self):
         site = load_settings()
-        self.assertEqual(site.brand_name, "AVENZO")
+        self.assertEqual(site.brand_name, "RATLY")
         self.assertNotIn("style", site.slogan.lower())
 
     def test_running_again_changes_nothing(self):

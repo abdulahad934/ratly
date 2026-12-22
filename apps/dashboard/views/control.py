@@ -30,6 +30,7 @@ from ..backup import backup_files
 from ..common import page
 from ..models import Job, LoginEvent, TwoFactor
 from ..reports import NOT_SALES, ZERO, between
+from .admin import log_tabs
 from .home import PRESETS, attention, chosen_range
 
 METHOD_CODES = ("bkash", "nagad", "cod")
@@ -74,7 +75,8 @@ def payment_method(request, code):
 def notifications_page(request):
     items = attention(request.user)
     return page(request, "dashboard/notifications.html", "notifications", "Notifications",
-                {"items": items, "total": sum(i["count"] for i in items)}, [("Notifications", None)])
+                {"items": items, "total": sum(i["count"] for i in items), "tabs": log_tabs(request.user, "notes")},
+                [("Notifications", None)])
 
 
 @staff("catalog.view_product")

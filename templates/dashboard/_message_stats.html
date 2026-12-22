@@ -1,0 +1,5 @@
+  <a class="stat stat--purple" href="?state=all"><span class="stat__icon">{% icon "message-square" 24 %}</span><span class="stat__body"><span class="stat__label">Conversations</span><strong>{{ stats.total }}</strong></span></a>
+  <a class="stat stat--pink" href="?state=unread"><span class="stat__icon">{% icon "bell" 24 %}</span><span class="stat__body"><span class="stat__label">Unread messages</span><strong>{{ stats.unread }}</strong></span></a>
+  <a class="stat stat--orange" href="?state=pending"><span class="stat__icon">{% icon "clock" 24 %}</span><span class="stat__body"><span class="stat__label">Awaiting reply</span><strong>{{ stats.waiting }}</strong></span></a>
+  <a class="stat stat--blue" href="?state=pending"><span class="stat__icon">{% icon "sparkles" 24 %}</span><span class="stat__body"><span class="stat__label">New, not answered yet</span><strong>{{ stats.new }}</strong></span></a>
+  <a class="stat stat--green" href="?state=all"><span class="stat__icon">{% icon "trending-up" 24 %}</span><span class="stat__body"><span class="stat__label">Active in 24 hours</span><strong>{{ stats.active }}</strong></span></a>

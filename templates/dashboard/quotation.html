@@ -1,0 +1,13 @@
+{% extends "dashboard/base.html" %}{% load dash %}
+{% block subtitle %}<p class="sub"><span class="pill pill--{% if item.status != 'open' %}closed{% elif quote %}quoted{% else %}new{% endif %}">{% if item.status != "open" %}Closed{% elif quote %}Quoted{% else %}New{% endif %}</span> · received {{ item.created_at|date:"j M Y, g:i A" }}</p>{% endblock %}
+{% block actions %}{% if messages_url %}<a class="btn btn--small btn--outline" href="{{ messages_url }}">{% icon "message-square" 16 %}Messages</a>{% endif %}{% endblock %}
+{% block content %}
+<section class="card">{% include "dashboard/_product_line.html" with product=item.product fallback="General request, not about one product" %}
+<dl class="facts"><div><dt>Quantity</dt><dd>{{ item.quantity|num }} {{ item.unit }}{{ item.quantity|pluralize }}</dd></div><div><dt>Target price</dt><dd>{% if item.target_price is not None %}{{ item.target_price|bdt }} each{% else %}Not given{% endif %}</dd></div><div><dt>Deliver to</dt><dd>{{ item.deliver_to }}</dd></div><div><dt>Needed by</dt><dd>{{ item.needed_by|date:"j M Y"|default:"Not given" }}</dd></div>
+<div><dt>Customer</dt><dd>{% if perms.accounts.view_user %}<a class="link" href="{% url 'dashboard:customer' item.buyer_id %}">{{ buyer_name }}</a>{% else %}{{ buyer_name }}{% endif %}</dd></div></dl></section>
+<section class="card"><h2>Customer’s request</h2><p>{{ item.details|linebreaksbr }}</p></section>
+{% if quote and quote.accepted %}<section class="card"><h2>Quote accepted</h2><p>{{ quote.unit_price|bdt }} each, {{ quote.total|bdt }} in total, ready in {{ quote.lead_time_days }} day{{ quote.lead_time_days|pluralize }}. The customer accepted it, so the next steps are in Messages.</p></section>
+{% elif form %}<section class="card"><h2>{% if quote %}Update your quote{% else %}Prepare a quote{% endif %}</h2>{% if quote %}<p class="hint">Sent: {{ quote.unit_price|bdt }} each, {{ quote.total|bdt }} in total. The customer sees your latest version.</p>{% endif %}
+<form method="post" class="form form--grid" novalidate>{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert--error full" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}{% for f in form.visible_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+<div class="buttons full"><button class="btn">{% icon "send" 16 %}{% if quote %}Update quote{% else %}Send quote{% endif %}</button></div></form></section>
+{% else %}<p class="alert alert--info">This request is closed, so it can no longer be quoted.</p>{% endif %}{% endblock %}

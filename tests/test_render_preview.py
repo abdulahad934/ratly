@@ -13,6 +13,7 @@ from apps.orders.models import Order
 from config.settings import _database_url
 
 from .test_admin_panel import LedgerTestCase
+from .shopper import signed_in
 
 
 class DatabaseUrlTests(LedgerTestCase):
@@ -36,6 +37,7 @@ class PreviewModeTests(LedgerTestCase):
 
     def test_no_orders_or_payments(self):
         self.add()
+        signed_in(self.client)
         self.assertEqual(self.client.get(reverse("orders:checkout")).status_code, 200)  # the page can be seen
         response = self.client.post(reverse("orders:checkout"), {
             "name": "Test", "phone": "01712345678", "email": "t@example.com", "district": "Dhaka",

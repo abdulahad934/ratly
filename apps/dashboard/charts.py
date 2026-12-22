@@ -140,23 +140,22 @@ def _day(d):
     return f"{d:%b} {d.day}"
 
 
-def combo_chart(rows, title="Revenue and orders"):
-    """Revenue as a line over the money axis, orders as light bars behind it.
-    The bars share the plot but not the axis: their exact counts are in the tooltip, so no second scale is drawn.
-    rows: [{"day", "value", "orders", optional "label"}]."""
+def period_chart(rows, key="value", money=True, title="Revenue"):
+    """One measure over the chosen period, with its own axis: a filled line with a point per day (or per bucket).
+    rows: [{"day", "value", "orders", optional "label" and "tip"}]; the tooltip gives both figures."""
     n = len(rows)
     if not n:
         return ""
-    w, h, left, right, top_pad, bottom = 660, 190, 50, 14, 12, 24
+    w, h, left, right, top_pad, bottom = 660, 262, 52, 16, 14, 30
     plot_w, plot_h = w - left - right, h - top_pad - bottom
     base_y = top_pad + plot_h
-    ticks = nice_ticks(float(max([r["value"] for r in rows] + [Decimal(0)])), 5)
+    ticks = nice_ticks(float(max([r[key] for r in rows] + [Decimal(0)])), 4)
+    if not money:  # whole orders only
+        ticks = sorted({int(math.ceil(t)) for t in ticks})
     top = ticks[-1] or 1
-    most = max(r["orders"] for r in rows) or 1
-    slot = plot_w / n
 
     def x(i):
-        return left + slot * i + slot / 2
+        return left + (plot_w * i / (n - 1) if n > 1 else plot_w / 2)
 
     def y(value):
         return round(top_pad + plot_h - plot_h * float(value) / top, 1)
@@ -164,34 +163,25 @@ def combo_chart(rows, title="Revenue and orders"):
     parts = []
     for t in ticks:
         parts.append(f'<line class="grid" x1="{left}" x2="{w - right}" y1="{y(t)}" y2="{y(t)}"/>'
-                     f'<text class="tick" x="{left - 8}" y="{y(t) + 4}" text-anchor="end">{escape(short_money(t))}</text>')
-    every = max(1, math.ceil(n / 9))
+                     f'<text class="tick" x="{left - 10}" y="{y(t) + 4}" text-anchor="end">'
+                     f'{escape(short_money(t) if money else t)}</text>')
+    every = max(1, math.ceil(n / 6))
     for i in range(0, n, every):
-        parts.append(f'<text class="tick" x="{x(i):.1f}" y="{h - 6}" text-anchor="middle">'
+        parts.append(f'<text class="tick" x="{x(i):.1f}" y="{h - 8}" text-anchor="{"start" if i == 0 and n > 1 else "middle"}">'
                      f'{escape(rows[i].get("label") or _day(rows[i]["day"]))}</text>')
-    bar_w = max(1.5, min(16.0, slot * .55))
-    for i, r in enumerate(rows):
-        bh = plot_h * .7 * r["orders"] / most
-        if bh > 0:
-            radius = min(4, bar_w / 2, bh)
-            bx, by = x(i) - bar_w / 2, base_y - bh
-            parts.append(f'<path class="bar bar--soft" d="M{bx:.1f},{base_y} V{by + radius:.1f} Q{bx:.1f},{by:.1f} '
-                         f'{bx + radius:.1f},{by:.1f} H{bx + bar_w - radius:.1f} Q{bx + bar_w:.1f},{by:.1f} '
-                         f'{bx + bar_w:.1f},{by + radius:.1f} V{base_y} Z"/>')
-        else:
-            parts.append('<path class="bar bar--soft" d=""/>')  # keeps bars and points in step for the hover
-    line = " ".join(f"{'M' if i == 0 else 'L'}{x(i):.1f},{y(r['value'])}" for i, r in enumerate(rows))
-    area = f"{line} L{x(n - 1):.1f},{base_y} L{x(0):.1f},{base_y} Z"
-    parts.append(f'<path class="area" d="{area}"/><path class="line" d="{line}"/>')
-    if n <= 45:
-        parts.extend(f'<circle class="pt" cx="{x(i):.1f}" cy="{y(r["value"])}" r="2.6"/>' for i, r in enumerate(rows))
-    parts.append(f'<circle class="pt pt--last" cx="{x(n - 1):.1f}" cy="{y(rows[-1]["value"])}" r="4.5"/>')
-    points = [{"x": round(x(i), 1), "y": y(r["value"]), "label": r.get("tip") or f"{_day(r['day'])}, {r['day'].year}",
+    line = " ".join(f"{'M' if i == 0 else 'L'}{x(i):.1f},{y(r[key])}" for i, r in enumerate(rows))
+    if n > 1:
+        parts.append(f'<defs><linearGradient id="fill-{key}" x1="0" x2="0" y1="0" y2="1"><stop class="stop-a" offset="0"/>'
+                     f'<stop class="stop-b" offset="1"/></linearGradient></defs><path d="{line} L{x(n - 1):.1f},{base_y} '
+                     f'L{x(0):.1f},{base_y} Z" fill="url(#fill-{key})"/><path class="line" d="{line}"/>')
+    parts.extend(f'<circle class="pt" cx="{x(i):.1f}" cy="{y(r[key])}" r="3.2"/>' for i, r in enumerate(rows)
+                 if n <= 12 or r[key])
+    points = [{"x": round(x(i), 1), "y": y(r[key]), "label": r.get("tip") or f"{_day(r['day'])}, {r['day'].year}",
                "lines": [["Revenue", bdt(r["value"])], ["Orders", str(r["orders"])]]} for i, r in enumerate(rows)]
     svg = (f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{escape(title)}" preserveAspectRatio="xMidYMid meet">'
            + "".join(parts) + f'<line class="cross" x1="0" x2="0" y1="{top_pad}" y2="{base_y}" hidden/>'
            f'<circle class="dot" r="5" cx="0" cy="0" hidden/></svg>')
-    return format_html('<div class="viz viz--combo" tabindex="0" data-points="{}" aria-describedby="viz-hint">{}'
+    return format_html('<div class="viz viz--main" tabindex="0" data-points="{}" aria-describedby="viz-hint">{}'
                        '<div class="viz__tip" hidden></div></div>', json.dumps(points), mark_safe(svg))
 
 
@@ -233,7 +223,7 @@ def spark(rows, kind="area", fmt=str, title=""):
                        '</div></div>', kind, json.dumps(points), mark_safe(svg))
 
 
-def donut(segments, label="", center="", sub="", size=150, width=22):
+def donut(segments, label="", center="", sub="", size=150, width=15):
     """segments: [(value, css modifier, name)]. A 2px gap separates the slices."""
     r = (100 - width) / 2
     circ = 2 * math.pi * r
@@ -250,8 +240,8 @@ def donut(segments, label="", center="", sub="", size=150, width=22):
         start += length
     text = ""
     if center:
-        text = (f'<text class="donut__num" x="50" y="{50 if sub else 54}" text-anchor="middle">{escape(center)}</text>'
-                + (f'<text class="donut__sub" x="50" y="63" text-anchor="middle">{escape(sub)}</text>' if sub else ""))
+        text = (f'<text class="donut__num" x="50" y="{52 if sub else 57}" text-anchor="middle">{escape(center)}</text>'
+                + (f'<text class="donut__sub" x="50" y="66" text-anchor="middle">{escape(sub)}</text>' if sub else ""))
     return format_html('<svg class="donut" viewBox="0 0 100 100" width="{}" height="{}" role="img" aria-label="{}">'
                        '<g transform="rotate(-90 50 50)">{}</g>{}</svg>', size, size, label, mark_safe("".join(parts)),
                        mark_safe(text))

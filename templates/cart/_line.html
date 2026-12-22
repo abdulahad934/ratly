@@ -1,6 +1,6 @@
 {% with p=item.variant.product %}
 <div class="line{% if small %} line--small{% endif %}">
-  <a href="{{ p.get_absolute_url }}">{% with i=p.primary_image %}{% if i %}<img src="{{ i.image|thumb:200 }}" alt="">{% endif %}{% endwith %}</a>
+  <a href="{{ p.get_absolute_url }}">{% with i=item.variant.image|default:p.primary_image %}{% if i %}<img src="{{ i.image|thumb:200 }}" alt="">{% endif %}{% endwith %}</a>
   <div><h3><a href="{{ p.get_absolute_url }}">{{ p.name }}</a></h3>{% if item.variant.label %}<p class="muted">{{ item.variant.label }}</p>{% endif %}
     {% if p.is_wholesale %}<p class="muted">{{ item.unit_price|bdt }} per {{ p.get_unit_display }}{% if item.product_quantity < p.moq %} · <span class="error">Minimum order {{ p.moq }} (all options)</span>{% endif %}</p>{% endif %}
     {% if static_line %}<p class="muted">Quantity: {{ item.quantity }}</p>{% else %}

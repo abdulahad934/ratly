@@ -1,0 +1,4 @@
+<section class="chat-list" aria-label="Conversations">
+  <form class="chat-list__search" method="get" action="{% url 'marketplace:inbox' %}"><input type="hidden" name="box" value="{{ box }}">{% icon "search" 17 %}<input type="search" name="q" value="{{ term }}" placeholder="Search conversations" aria-label="Search conversations"></form>
+  <div class="chat-list__items" data-live-list="{% url 'marketplace:inbox' %}?box={{ box }}&amp;q={{ term|urlencode }}&amp;page={{ page.number }}&amp;list={{ current_id|default:'' }}" data-lenis-prevent>{% include "marketplace/_convos.html" %}</div>
+</section>

@@ -55,6 +55,7 @@
 {% include "includes/menu.html" %}
 <dialog class="panel panel--right" id="bag" aria-label="Shopping bag"><button class="close" data-close aria-label="Close">{% icon "x" 22 %}</button><div data-bag-body data-url="{% url 'cart:drawer' %}" data-page="{% url 'cart:detail' %}"></div></dialog>
 <dialog class="modal" id="quick-view" aria-label="Quick view"><button class="close" data-close aria-label="Close">{% icon "x" 22 %}</button><div data-quick-body></div></dialog>
+<dialog class="picker" id="size-picker" aria-labelledby="picker-title"><button class="close" data-close aria-label="Close">{% icon "x" 22 %}</button><div data-picker-body></div></dialog>
 {% if AUTH_POPUP %}{% include "includes/auth_popup.html" %}{% endif %}
 {% include "includes/messages.html" %}
 </body>

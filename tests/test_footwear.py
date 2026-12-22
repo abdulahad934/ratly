@@ -16,7 +16,9 @@ from apps.core.models import Banner, SiteSettings
 from apps.core.site import clear as clear_site_cache, load_settings
 from apps.marketplace import menu
 from apps.orders.models import Order, OrderItem
+from tests.buying import buy
 from tests.layout import switch_on
+from .shopper import signed_in
 
 
 def convert(*args):
@@ -142,6 +144,8 @@ class ListingTests(ShoeCase):
         self.assertNotIn("rating", dict(self.client.get(every).context["sorts"]))
         user = User.objects.create_user("r@example.com", "x")
         Review.objects.create(product=self.pump, user=user, rating=5, body="Good", is_approved=True)
+        self.assertNotIn("rating", dict(self.client.get(every).context["sorts"]))  # no purchase behind it
+        buy(user, self.pump)
         self.assertEqual(self.found(every, rating=4), {"Plain Pump"})
         page = self.client.get(every, {"sort": "discount"})
         self.assertEqual([p.name for p in page.context["page"]], ["Plain Pump", "Two-Strap Sandal"])
@@ -181,6 +185,7 @@ class BuyingTests(ShoeCase):
     def test_a_pair_can_be_ordered_and_only_its_own_stock_goes_down(self):
         chosen = self.variant(self.sandal, 42, "Brown")
         self.add(chosen)
+        signed_in(self.client)
         self.client.post(reverse("orders:checkout"), {**self.CHECKOUT, "expected_goods": "2450"})
         line = OrderItem.objects.get()
         self.assertEqual((line.variant, line.options), (chosen, "Brown / 42"))
@@ -207,6 +212,7 @@ class BuyingTests(ShoeCase):
                     Inventory.objects.filter(variant=chosen).update(quantity=0)
                 else:
                     ProductVariant.objects.filter(pk=chosen.pk).update(size=None)
+                signed_in(self.client)
                 self.client.post(reverse("orders:checkout"), {**self.CHECKOUT, "expected_goods": "2450"})
                 self.assertFalse(Order.objects.exists())
                 Inventory.objects.filter(variant=chosen).update(quantity=5)
@@ -235,7 +241,7 @@ class BuyingTests(ShoeCase):
         one = self.shoe("One Size Left", "men-slides", 900, {(44, "Black"): 2})
         html = self.client.get("/shop/men/?sub=men-slides").content.decode()
         self.assertNotIn(f'name="variant" value="{one.single_variant.pk}"', html)
-        self.assertIn(reverse("catalog:quick_view", args=[one.slug]), html)
+        self.assertIn(f'data-pick="{reverse("catalog:size_picker", args=[one.slug])}"', html)  # the size picker
 
 
 class HomepageRowTests(ShoeCase):

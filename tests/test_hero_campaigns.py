@@ -48,30 +48,31 @@ class HeroCampaignTests(TestCase):
         men = Banner.objects.create(title="Old men", link="/shop/men/", image="banners/x.webp", order=3)
         other = Banner.objects.create(title="Every shoe", link="/shop/footwear/", image="banners/y.webp")
         setup("--apply")
-        self.assertEqual(Banner.objects.count(), 4)
+        self.assertEqual(Banner.objects.count(), 5)  # Sneakers, Men, Women, Sandals and the switched-off one
         men.refresh_from_db()
         other.refresh_from_db()
         self.assertEqual((men.title, men.order, men.is_active), ("Men\u2019s Shoes", 1, True))
         self.assertFalse(other.is_active)  # switched off, not deleted
         self.assertEqual(list(Banner.objects.live().values_list("link", flat=True)),
-                         ["/shop/men/", "/shop/women/", "/shop/footwear/?style=sandals"])
+                         ["/shop/sneakers/", "/shop/men/", "/shop/women/", "/shop/footwear/?style=sandals"])
         # The owner's later changes survive another run, also a new link.
         Banner.objects.filter(pk=men.pk).update(title="Eid shoes", link="/sale/")
         Banner.objects.filter(pk=other.pk).update(is_active=True)
         self.assertIn("unchanged: Eid shoes", setup("--apply"))
-        self.assertEqual(Banner.objects.count(), 4)
-        self.assertEqual(Banner.objects.live().count(), 4)
+        self.assertEqual(Banner.objects.count(), 5)
+        self.assertEqual(Banner.objects.live().count(), 5)
 
-    def test_homepage_shows_the_three_campaigns_in_separate_layers(self):
+    def test_homepage_shows_the_campaigns_in_separate_layers(self):
         setup("--apply")
         page = self.client.get("/").content.decode()
         hero = page[page.index("data-hero-slider"):page.index("</section>", page.index("data-hero-slider"))]
         self.assertLess(page.index("data-hero-slider"), page.index("mk-footer"))
-        self.assertEqual((hero.count('class="hs-scene__photo"'), hero.count('class="hs-product"')), (3, 3))
-        for link, label in (("/shop/men/", "Shop Men"), ("/shop/women/", "Shop Women"),
+        # Sneakers is one photo with a phone version; the other three have a cut-out shoe on a background.
+        self.assertEqual((hero.count('class="hs-scene__photo"'), hero.count('class="hs-product"')), (4, 3))
+        for link, label in (("/shop/sneakers/", "Shop Sneakers"), ("/shop/men/", "Shop Men"), ("/shop/women/", "Shop Women"),
                             ("/shop/footwear/?style=sandals", "Shop Sandals")):
             self.assertIn(f'href="{link}" draggable="false">{label}<', hero)
-        self.assertIn("hs-slide--light hs-slide--a is-current", hero)
+        self.assertIn("hs-slide--dark hs-slide--a is-current", hero)  # Sneakers first
         self.assertIn('<span class="hs-tab__short">Sandals</span>', hero)
         self.assertIn("js/hero-slider", page)
         self.assertNotIn("js/hero-slider", self.client.get("/about/").content.decode())

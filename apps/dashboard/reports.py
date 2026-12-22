@@ -127,7 +127,7 @@ def returned(start, end):
 
 def daily_visitors(start, end):
     from apps.marketing.models import DailyVisit
-    found = dict(DailyVisit.objects.filter(day__gte=start, day__lte=end).values_list("day", "visitors"))
+    found = dict(DailyVisit.objects.filter(source="public", day__gte=start, day__lte=end).values_list("day", "visitors"))
     return [{"day": d, "value": found.get(d, 0)} for d in (start + timedelta(days=i) for i in range((end - start).days + 1))]
 
 
@@ -152,8 +152,9 @@ def status_counts(start, end):
 
 
 def visitors(start, end):
+    """Daily visitors of the public store added up, for the conversion rate (a browser counts once per day)."""
     from apps.marketing.models import DailyVisit
-    return DailyVisit.objects.filter(day__gte=start, day__lte=end).aggregate(t=Sum("visitors"))["t"] or 0
+    return DailyVisit.objects.filter(source="public", day__gte=start, day__lte=end).aggregate(t=Sum("visitors"))["t"] or 0
 
 
 def customer_growth(start, end):
@@ -437,6 +438,30 @@ def report_restock(start, end, params):
             "note": "Options at their low-stock level, or with two weeks or less left at the pace they sold in this period."}
 
 
+def report_traffic(start, end, params):
+    """Website traffic per day, for one source (the public store unless another is chosen)."""
+    from apps.marketing import traffic
+    source = params.get("source") if params.get("source") in traffic.Source.values else traffic.Source.PUBLIC
+    days = traffic.daily(start, end, source)
+    total = traffic.figures(start, end, source)
+    summary = traffic.periods(source)
+    since = summary["since"]
+    if since is None:
+        note = "Nothing has been counted here yet. Counting starts with the first visit."
+    else:
+        note = (f"Page views and unique visitors have been counted since {since.day} {since:%b %Y}. On that first day "
+                "visitors who came before counting began have no page views.")
+        if start < since:
+            note += (" Earlier days show visitors per day only, and are not part of the totals: page views were not "
+                     "recorded then, and returning visitors could not be recognised.")
+    return {"columns": ["Date", "Unique visitors", "Page views", "Pages per visitor"],
+            "rows": [[r["day"], r["visitors"], "-" if r["views"] is None else r["views"],
+                      f"{r['views'] / r['visitors']:.1f}" if r["views"] and r["visitors"] else "-"] for r in reversed(days)],
+            "totals": ["Whole period", total["visitors"], total["views"],
+                       f"{total['views'] / total['visitors']:.1f}" if total["visitors"] else "-"],
+            "note": note, "source": source, "traffic": summary, "days": days}
+
+
 REPORTS = {
     "sales": ("Sales", report_sales, "dashboard.view_reports"),
     "categories": ("Sales by category", report_categories, "dashboard.view_reports"),
@@ -444,6 +469,7 @@ REPORTS = {
     "sizes": ("Sales by size", report_sizes, "dashboard.view_reports"),
     "colours": ("Sales by colour", report_colours, "dashboard.view_reports"),
     "collections": ("Sales by collection", report_collections, "dashboard.view_reports"),
+    "traffic": ("Website traffic", report_traffic, "dashboard.view_reports"),
     "restock": ("Low stock and restock", report_restock, "dashboard.view_reports"),
     "inventory": ("Inventory value", report_inventory, "dashboard.view_reports"),
     "customers": ("Top customers", report_customers, "dashboard.view_reports"),

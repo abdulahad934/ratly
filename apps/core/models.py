@@ -280,3 +280,86 @@ class Page(models.Model):
 
     def __str__(self):
         return self.title
+
+
+INTERVAL_HELP = "How long each picture or card stays before the next one, in seconds (2 to 30)."
+
+
+def validate_interval(value):
+    if not 2 <= value <= 30:
+        raise ValidationError("Use a number of seconds from 2 to 30.")
+
+
+class Showcase(models.Model):
+    """A Shop Collections tile on the homepage (Banners & Sliders > Shop Collections), one per footwear department.
+    Its photos take turns by themselves. With no photo of its own, the tile shows its department's newest products."""
+    key = models.SlugField("department", max_length=40, unique=True, help_text=(
+        "The footwear department this tile belongs to, e.g. sneakers, men or women."))
+    title = models.CharField(max_length=60)
+    subtitle = models.CharField("line under the title", max_length=90, blank=True)
+    button_text = models.CharField("button label", max_length=30, blank=True, help_text="Empty: Shop and the department name.")
+    link = models.CharField(max_length=200, blank=True, validators=[validate_link],
+                            help_text="Empty: the department's page.")
+    dark = models.BooleanField("dark tile", default=False, help_text="Light text on a charcoal tile.")
+    interval = models.PositiveSmallIntegerField("seconds per photo", default=5, validators=[validate_interval],
+                                                help_text=INTERVAL_HELP)
+    is_active = models.BooleanField("visible", default=True)
+    order = models.PositiveSmallIntegerField(default=0, help_text="Lower numbers show first.")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+        verbose_name = "Shop Collections tile"
+
+    def __str__(self):
+        return self.title
+
+
+class ShowcasePhoto(models.Model):
+    showcase = models.ForeignKey(Showcase, on_delete=models.CASCADE, related_name="photos")
+    image = SafeImageField("photo", upload_to="showcases", help_text="Square works best, at least 700 x 700.")
+    alt = models.CharField("description", max_length=120, blank=True,
+                           help_text="What the photo shows, for screen readers. Empty: the tile is described by its title.")
+    is_active = models.BooleanField("visible", default=True, help_text="Hidden photos show only in the staff preview.")
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.alt or f"Photo {self.pk}"
+
+
+class ProductRow(models.Model):
+    """A homepage product slider (New Arrivals, Offers): which eligible products it shows, in which order, and how fast
+    it moves. Eligibility stays with the catalogue and sale rules; staff only choose among the eligible products."""
+    class Key(models.TextChoices):
+        NEW = "shop_new", "New Arrivals"
+        DEALS = "shop_deals", "Offers"
+
+    class Mode(models.TextChoices):
+        AUTO = "auto", "Automatic: every eligible product, by slider position then newest"
+        CHOSEN = "chosen", "Chosen: only the products picked below, in this order"
+
+    key = models.CharField(max_length=20, choices=Key, unique=True)
+    mode = models.CharField("which products", max_length=10, choices=Mode, default=Mode.AUTO)
+    autoplay = models.BooleanField("moves by itself", default=True)
+    interval = models.PositiveSmallIntegerField("seconds per card", default=5, validators=[validate_interval],
+                                                help_text=INTERVAL_HELP)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["key"]
+
+    def __str__(self):
+        return self.get_key_display()
+
+
+class ProductRowItem(models.Model):
+    row = models.ForeignKey(ProductRow, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey("catalog.Product", on_delete=models.CASCADE, related_name="+")
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+        constraints = [models.UniqueConstraint(fields=["row", "product"], name="one_product_per_row")]

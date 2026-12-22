@@ -1,5 +1,6 @@
 {% extends "dashboard/base.html" %}{% load dash %}
 {% block content %}<p class="intro">Everything that needs someone's attention, for the areas you can open. The bell at the top shows the same list. Counts refresh every 30 seconds.</p>
+{% include "dashboard/_tabs.html" %}
 <section class="card">{% if items %}<ul class="list list--big">{% for n in items %}<li><a href="{{ n.url }}">{% icon n.icon 18 %} <span>{{ n.text|capfirst }}</span></a><span class="pill pill--low">{{ n.count }}</span></li>{% endfor %}</ul>
 {% else %}<p class="empty">{% icon "circle-check" 18 %} All caught up. Nothing needs attention right now.</p>{% endif %}</section>
 {% endblock %}

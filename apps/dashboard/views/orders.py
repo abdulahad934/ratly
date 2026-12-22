@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -24,9 +24,10 @@ from apps.stock.services import StockError, default_warehouse, receive_return
 from ..access import staff
 from ..audit import audit
 from ..barcode import code128_svg
-from ..common import page
+from ..common import page, tabs_for
 from ..exports import respond
 from ..filters import get, order_filter, paginate, sorted_by
+from .requests import messages_url
 
 SORTS = {"date": "created_at", "total": "total", "status": "status", "customer": "full_name"}
 
@@ -46,7 +47,15 @@ def orders(request):
             return redirect("dashboard:downloads")
         return response
     statuses = [("open", "To ship"), *[(s, l) for s, l in Order.Status.choices], ("refund_due", "Refund due")]
+    per_status = dict(Order.objects.order_by().values_list("status").annotate(n=Count("pk")))
+    due = Order.objects.filter(payment_status=Order.PaymentStatus.REFUND_DUE).count()
+    counts = {**per_status, "": sum(per_status.values()), "refund_due": due,
+              "open": sum(per_status.get(s, 0) for s in ("pending", "confirmed", "processing", "packed"))}
+    tabs = tabs_for(request.GET, "status", [(key, label, counts.get(key, 0)) for key, label in (
+        ("", "All"), ("pending", "New"), ("open", "To ship"), ("shipped", "Shipped"), ("delivered", "Delivered"),
+        ("cancelled", "Cancelled"), ("returned", "Returned"), ("refund_due", "Refund due"))])
     return page(request, "dashboard/orders.html", "orders", "Orders", {
+        "tabs": tabs,
         "page": paginate(found, request.GET), "sort": sort, "statuses": statuses,
         "methods": Order.Method.choices, "districts": [d for d, _ in DISTRICT_CHOICES],
         "bulk": [("confirmed", "Mark confirmed"), ("processing", "Mark being prepared"), ("packed", "Mark packed"),
@@ -103,6 +112,7 @@ def order_detail(request, pk):
         "can_return": user.has_perm("stock.add_stockmovement"),
         "show_costs": user.has_perm("dashboard.view_finance"),
     }
+    context["messages_url"] = messages_url(request, order.user) if order.user else ""
     if context["show_costs"]:
         cost = sum((i.unit_cost * i.quantity for i in context["items"] if i.unit_cost is not None), Decimal(0))
         context["cost"] = cost
@@ -269,7 +279,8 @@ def shipments(request):
     if term:
         found = found.filter(order__number__icontains=term) | found.filter(tracking_code__icontains=term)
     return records(
-        request, active="shipments", title="Shipments", queryset=found,
+        request, active="shipments", title="Shipments",
+        empty="No parcels yet. Book a courier from an order that is confirmed or packed.", queryset=found,
         columns=[("Order", None, ""), ("Courier", None, ""), ("Tracking", None, ""), ("Status", None, ""),
                  ("At the courier", None, ""), ("Cash to collect", None, "r"), ("Charge", None, "r"),
                  ("Booked", None, "")],

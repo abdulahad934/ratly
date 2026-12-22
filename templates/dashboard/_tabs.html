@@ -1,0 +1,1 @@
+{% load dash %}{% if tabs %}<nav class="tabs" id="tabs" aria-label="Views">{% for t in tabs %}<a href="{{ t.url }}"{% if t.active %} aria-current="page"{% endif %}>{{ t.label }}{% if t.count is not None %} <small>{{ t.count|num }}</small>{% endif %}</a>{% endfor %}</nav>{% endif %}

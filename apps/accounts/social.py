@@ -50,14 +50,14 @@ def _facebook_conf():
 
 
 def _graph(path=""):
-    return f"https://graph.facebook.com/{_facebook_conf().get('version') or 'v21.0'}{path}"
+    return f"https://graph.facebook.com/{_facebook_conf().get('version') or 'v26.0'}{path}"
 
 
 def _facebook_profile(token):
     conf = _facebook_conf()
     proof = hmac.new(conf["client_secret"].encode(), token.encode(), hashlib.sha256).hexdigest()
-    response = requests.get(_graph("/me"), timeout=TIMEOUT, params={
-        "fields": "id,first_name,last_name,email", "access_token": token, "appsecret_proof": proof})
+    response = requests.get(_graph("/me"), timeout=TIMEOUT, headers={"Authorization": f"Bearer {token}"},
+                            params={"fields": "id,first_name,last_name,email", "appsecret_proof": proof})
     response.raise_for_status()
     data = response.json()
     # Facebook only returns an email that the person has confirmed with Facebook; none at all if they have none.
@@ -68,7 +68,7 @@ def _facebook_profile(token):
 PROVIDERS = {
     "facebook": {
         "label": "Facebook", "conf": _facebook_conf, "scope": "email,public_profile",
-        "authorize": lambda: f"https://www.facebook.com/{_facebook_conf().get('version') or 'v21.0'}/dialog/oauth",
+        "authorize": lambda: f"https://www.facebook.com/{_facebook_conf().get('version') or 'v26.0'}/dialog/oauth",
         "token": lambda: _graph("/oauth/access_token"), "profile": _facebook_profile,
     },
 }
@@ -163,8 +163,9 @@ def callback(request, provider):
         profile = info["profile"](_exchange(request, provider, info, code))
     except ProviderError as exc:
         return _refuse(request, mode, str(exc), detail=f"{label}: invalid response", target=target)
-    except (requests.RequestException, ValueError):
-        log.warning("%s sign-in: provider could not be reached or answered badly", label, exc_info=True)
+    except (requests.RequestException, ValueError) as exc:
+        # Only the kind of error: its text holds the full address that was asked for.
+        log.warning("%s sign-in: provider could not be reached or answered badly (%s)", label, exc.__class__.__name__)
         messages.error(request, f"{label} could not be reached. Please try again in a moment.")
         return redirect(_failure_page(mode, target))
 

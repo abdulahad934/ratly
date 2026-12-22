@@ -44,6 +44,16 @@ Press **Ctrl K** anywhere to search orders, products and customers. Press **?** 
 | Reports | Reports (sales, products, stock value, profit and loss, couriers...) with CSV, Excel and print |
 | Staff | Staff and roles (Super Admin only) |
 
+### Website traffic
+Dashboard > Website Traffic and Reports > Sales & reports > Website traffic show unique visitors and page views for today, the
+last 7 days and the last 30 days. A visitor is one browser, counted once per period; only the date of its last visit is
+kept, in a cookie. Robots and background requests are not counted.
+
+Every count belongs to one website, and the dashboard shows the public store only:
+- **This computer (local)**: `DEBUG=True`, or an address such as `localhost` or `192.168...`
+- **Preview website**: `PREVIEW_MODE=True`, or an address that is not the shop's own
+- **Public store**: the addresses in `CUSTOM_DOMAINS` (or `SITE_URL` if that is empty), with or without `www.`
+
 ### Staff and security
 
 - Roles: Super Admin, Store Manager, Order Manager, Inventory Manager, Accounts Manager, Marketing Manager and
@@ -53,6 +63,13 @@ Press **Ctrl K** anywhere to search orders, products and customers. Press **?** 
 - Cost prices and profit are shown only to roles with finance access.
 - The technical Django admin (`/admin/`) is still there for Super Admins as a fallback.
 - Database backups are made every day in `backups/automatic` (14 kept). Copy them somewhere else regularly.
+
+### Is a sign-in button "not available"?
+
+`.venv\Scripts\python.exe manage.py check_sign_in` shows which settings Django loaded (Present or Missing, never the
+values) and the callback addresses to register. Add `--online` to ask Google and Facebook whether they accept the ID and
+secret. While `runserver` is on, saving `.env` is enough: the shop restarts by itself.
+For Facebook on your own computer, open the shop at `http://localhost:8000`, not `127.0.0.1`.
 
 ### Log In / Sign Up popup and SMS codes
 

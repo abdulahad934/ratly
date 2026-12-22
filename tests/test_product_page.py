@@ -17,6 +17,7 @@ from apps.orders.models import Order
 from apps.stock import services as stock
 
 from .test_marketplace import MarketTestCase, photo
+from .shopper import signed_in
 
 
 class GadgetTestCase(MarketTestCase):
@@ -71,7 +72,13 @@ class OptionTests(GadgetTestCase):
         self.assertFalse(CartItem.objects.exists())
 
     def test_buy_now_adds_the_item_and_opens_checkout(self):
-        response = self.client.post(reverse("cart:add"), {"variant": self.small.pk, "quantity": 5, "buy_now": "1"})
+        buy = {"variant": self.small.pk, "quantity": 5, "buy_now": "1"}
+        response = self.client.post(reverse("cart:add"), buy)  # a guest signs in first; the item waits in the bag
+        self.assertRedirects(response, f"{reverse('accounts:login')}?next=%2Fcheckout%2F", fetch_redirect_response=False)
+        self.assertEqual(CartItem.objects.get().quantity, 5)
+        CartItem.objects.all().delete()
+        signed_in(self.client)
+        response = self.client.post(reverse("cart:add"), buy)
         self.assertRedirects(response, reverse("orders:checkout"), fetch_redirect_response=False)
         self.assertEqual(CartItem.objects.get().quantity, 5)
 
@@ -85,9 +92,9 @@ class ProductPageTests(GadgetTestCase):
         self.product.save()
         page = self.client.get(self.product.get_absolute_url())
         for text in ("data-gallery", "data-fullscreen", 'data-group="Colour"', 'data-group="Capacity"',
-                     "2-99 pieces", "100-499 pieces", "Key attributes", "20000 mAh", "Certifications", "CE-1",
-                     "Air freight", "Ships from <b>China</b>", "Get sample", "Chat now", "Contact us",
-                     "Request quotation", "Buy now", "Add to cart"):
+                     "2-99 pieces", "100-499 pieces", "Specifications", "20000 mAh", "Certifications", "CE-1",
+                     "Air freight", "Ships from <b>China</b>", "Get sample", "Message us about this product",
+                     "Request quotation", "Buy Now", "Add to Cart"):
             self.assertContains(page, text)
         # No invented numbers: no reviews and no sales yet, and no verification badge.
         self.assertContains(page, "No reviews yet")

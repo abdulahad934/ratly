@@ -128,6 +128,10 @@ class Command(BaseCommand):
                     if created:
                         self.note(f"new subcategory: {name} / {sub}")
 
+        # Sneakers, the first department (2026-12), with its twelve styles.
+        from apps.catalog.sneakers import add_sneakers
+        add_sneakers(Category, self.note)
+
         # 2. Shoes already in the shop move to their new place.
         old = Q(category__slug=OLD_FOOTWEAR) | Q(category__parent__slug=OLD_FOOTWEAR)
         unplaced = []

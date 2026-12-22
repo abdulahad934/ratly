@@ -1,23 +1,23 @@
-"""Dashboard in the reference design: 14-item menu, real figures, empty states, quick actions and permissions.
+"""Dashboard in the reference design: grouped menu, real figures, empty states, quick actions and permissions.
 Run with: python manage.py test"""
 from django.core.cache import cache
 from django.urls import reverse
 
 from apps.dashboard import nav
+from apps.dashboard.models import DashboardLayout
 from apps.orders.models import Order
 
 from .test_admin_panel import LedgerTestCase
 
-MENU = ["Dashboard", "Orders", "Products", "Customers", "Messages", "Quotations &amp; Samples", "Sales &amp; Reports", "Marketing", "Promotions",
-        "Content Management", "Payments &amp; Payouts", "Shipping &amp; Delivery", "Returns &amp; Refunds",
-        "Reviews &amp; Ratings", "User &amp; Access Control", "Settings"]
+MENU = ["Dashboard", "Orders", "Products", "Inventory", "Customers", "Messages", "Shipping", "Returns", "Marketing",
+        "Content Management", "Reports", "Settings"]
 
 
 class MenuTests(LedgerTestCase):
-    def test_super_admin_sees_the_fourteen_items_in_order(self):
+    def test_super_admin_sees_the_menu_in_order(self):
         self.client.force_login(self.admin)
         labels = [i["label"] for i in nav.sidebar(self.admin, "overview")]
-        self.assertEqual(labels, [m.replace("&amp;", "&") for m in MENU])
+        self.assertEqual(labels, MENU)
         page = self.client.get(reverse("dashboard:overview")).content.decode()
         positions = [page.index(f"<span>{m}</span>") for m in MENU]
         self.assertEqual(positions, sorted(positions))
@@ -25,26 +25,29 @@ class MenuTests(LedgerTestCase):
     def test_unbuilt_features_are_marked_coming_soon_and_are_not_links(self):
         self.client.force_login(self.admin)
         page = self.client.get(reverse("dashboard:overview"))
-        for label in ("Loyalty &amp; Rewards", "Blog", "Menus"):
+        for label in ("Loyalty", "Blog", "Menus"):
             self.assertContains(page, f'<span class="soon" aria-disabled="true" title="Coming soon">{label}<em>Soon</em>')
         self.assertContains(page, "Coming soon</em>")  # the Create Order quick action
 
     def test_related_pages_light_up_their_menu_item(self):
         menu = {i["key"]: i for i in nav.sidebar(self.admin, "movements")}
-        self.assertTrue(menu["catalogue"]["active"])
-        self.assertTrue(next(c for c in menu["catalogue"]["children"] if c["key"] == "inventory")["active"])
+        self.assertTrue(menu["stock"]["active"])
+        self.assertEqual([c["key"] for c in menu["stock"]["children"] if c["active"]], ["movements"])
         menu = {i["key"]: i for i in nav.sidebar(self.admin, "bkash")}
-        self.assertTrue(menu["transactions"]["active"])
+        self.assertTrue(menu["setup"]["active"])
+        self.assertEqual([c["key"] for c in menu["setup"]["children"] if c["active"]], ["payments"])
 
     def test_staff_only_see_what_their_role_allows(self):
         manager = self.member("Order Manager")
         labels = [i["label"] for i in nav.sidebar(manager, "overview")]
         self.assertIn("Orders", labels)
-        self.assertNotIn("User & Access Control", labels)
-        self.assertNotIn("Settings", labels)
+        self.assertNotIn("Messages", labels)
+        self.assertNotIn("Reports", labels)
+        settings = next(i for i in nav.sidebar(manager, "overview") if i["label"] == "Settings")
+        self.assertEqual([c["label"] for c in settings["children"]], ["Payment methods"])  # the only one this role may open
         self.client.force_login(manager)
         page = self.client.get(reverse("dashboard:overview"))
-        self.assertNotContains(page, "Manage Users")
+        self.assertNotContains(page, "Manage Staff")
         self.assertNotContains(page, reverse("dashboard:staff"))
 
     def test_orders_badge_counts_new_orders(self):
@@ -68,20 +71,22 @@ class DashboardFigureTests(LedgerTestCase):
         self.assertContains(page, "Total Orders")
         self.assertContains(page, "No orders in this period yet.")
         self.assertContains(page, "No sales in this period yet.")
-        self.assertContains(page, "No visits counted in this period.")
-        self.assertContains(page, "No earlier data to compare")
+        self.assertContains(page, "No visits to the public store counted yet.")
 
     def test_real_orders_reach_every_widget(self):
         order = self.order()
         self.client.force_login(self.admin)
         page = self.client.get(reverse("dashboard:overview"))
-        self.assertContains(page, f"#{order.number}")
-        self.assertContains(page, order.get_payment_method_display())
+        self.assertContains(page, order.number)
+        self.assertContains(page, "<td>COD</td>")
         self.assertContains(page, f"SKU: {self.product.sku}")
         self.assertContains(page, "1 sold")
-        self.assertContains(page, 'class="viz viz--combo"')
+        self.assertContains(page, 'data-view-panel="orders"')
         self.assertContains(page, "donut__seg--pending")
+        DashboardLayout.objects.create(user=self.admin, hidden=[])  # every optional widget switched on
+        page = self.client.get(reverse("dashboard:overview"))
         self.assertContains(page, "<b>100%</b>")  # one payment method has all the revenue
+        self.assertContains(page, "No earlier data to compare")
 
     def test_returned_orders_are_counted(self):
         order = self.order()

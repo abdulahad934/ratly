@@ -16,5 +16,6 @@ urlpatterns = [
     path("collections/<slug:slug>/", views.collection, name="collection"),
     path("product/<slug:slug>/", views.product, name="product"),
     path("product/<slug:slug>/quick-view/", views.quick_view, name="quick_view"),
+    path("product/<slug:slug>/size/", views.size_picker, name="size_picker"),
     path("product/<slug:slug>/review/", views.add_review, name="review"),
 ]

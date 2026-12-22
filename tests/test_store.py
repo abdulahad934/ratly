@@ -29,6 +29,8 @@ from apps.payments.gateways import GatewayError, Nagad, Result
 from apps.payments.models import Payment
 from apps.payments.services import finalise
 
+from .shopper import signed_in
+
 MEDIA = tempfile.mkdtemp()
 BKASH = {"sandbox": True, "app_key": "k", "app_secret": "s", "username": "u", "password": "p"}
 NO_BKASH = dict.fromkeys(BKASH, "") | {"sandbox": True}
@@ -65,6 +67,7 @@ class StoreTestCase(TestCase):
         data = {"full_name": "Test Customer", "phone": "+880 1712-345678", "email": "c@example.com",
                 "address": "House 1", "area": "Gulshan", "district": "Dhaka", "payment_method": "cod",
                 "expected_goods": "1000", **changes}
+        signed_in(client or self.client)
         return (client or self.client).post(reverse("orders:checkout"), data)
 
     def order(self, **changes):

@@ -20,6 +20,7 @@ from apps.core.site import clear as clear_site_cache, load_settings
 from apps.dashboard.models import AuditLog
 from apps.orders.models import Order
 
+from .buying import buy
 from .layout import switch_on
 from .test_admin_panel import LedgerTestCase
 
@@ -123,7 +124,7 @@ class WholesaleTests(MarketTestCase):
                                                   ("≥ 100", Decimal("700"))])
         self.assertEqual(self.product.price_range, (Decimal("700"), Decimal("1000")))
         page = self.client.get(self.product.get_absolute_url())
-        self.assertContains(page, "<dt>Minimum order</dt><dd>10 pieces", html=False)
+        self.assertContains(page, "Minimum order: 10 pieces", html=False)
         self.assertContains(page, "50-99")
         self.assertIn(self.product, Product.objects.visible().wholesale())
         self.assertContains(self.client.get(reverse("catalog:wholesale")), self.product.name)
@@ -180,7 +181,7 @@ class HomepageTests(MarketTestCase):
             Product.objects.create(name=f"Lamp {n}", sku=f"L-{n}", category=self.women, price=100)
         response = self.client.get(reverse("marketplace:grid") + "?page=2", HTTP_X_REQUESTED_WITH="fetch")
         self.assertContains(response, "data-product=", count=2)
-        self.assertContains(response, "data-card-buy", count=2)  # the same card, size list and message button
+        self.assertContains(response, "data-pick=", count=2)  # the same card, size picker and message button
         self.assertContains(response, "pcard__chat", count=2)
         self.assertNotContains(response, "<html")
         self.assertContains(self.client.get(reverse("marketplace:grid") + "?page=2"), "<html")
@@ -197,7 +198,7 @@ class HomepageTests(MarketTestCase):
 
 
 class SingleStoreTests(MarketTestCase):
-    """AVENZO sells everything itself: the supplier pages, sign-up and verification are gone."""
+    """The store sells everything itself: the supplier pages, sign-up and verification are gone."""
 
     def test_old_supplier_addresses_are_gone(self):
         self.client.force_login(self.seller)
@@ -234,12 +235,11 @@ class CardSliderTests(MarketTestCase):
         other = Product.objects.create(name="Desk Lamp", sku="L-1", category=self.women, price=500)
         self.add_photos(1, other)
         page = self.client.get(reverse("catalog:category", args=["women"])).content.decode()
-        self.assertEqual(page.count("class=\"mk-card__photo mk-slider\""), 2)  # one slider per card, never shared
-        self.assertEqual(page.count('data-count="6"'), 1)
-        self.assertEqual(page.count("data-slide-to="), 6)
-        self.assertEqual(page.count("mk-slider__arrow--prev"), 1)  # the one-photo card has no arrows or dots
+        # The category page uses the homepage card: one photo track per card, never shared.
+        self.assertEqual(page.count('class="pcard__photo" data-loop="manual"'), 2)
+        self.assertEqual(page.count('class="loop__slide"'), 7)
+        self.assertEqual(page.count("pcard__step--prev"), 1)  # the one-photo card has no arrows
         self.assertEqual(page.count("data-src="), 5)  # only the first photo loads with the page
-        self.assertIn('alt="View 0"', page)
 
     def test_the_same_file_is_never_shown_twice(self):
         first = self.add_photos(2)[0]
@@ -248,26 +248,30 @@ class CardSliderTests(MarketTestCase):
 
     def test_rating_shows_only_with_approved_reviews(self):
         url = reverse("catalog:category", args=["women"])
-        self.assertNotIn("mk-card__rating", self.client.get(url).content.decode())
+        self.assertContains(self.client.get(url), "No reviews yet")
         review = self.product.reviews.create(user=self.seller, rating=4, body="Good")
-        self.assertNotIn("mk-card__rating", self.client.get(url).content.decode())
+        buy(self.seller, self.product)
+        self.assertContains(self.client.get(url), "No reviews yet")
         review.is_approved = True
         review.save()
-        self.assertContains(self.client.get(url), "out of 5, 1 review")
+        self.assertContains(self.client.get(url), "(1 review)")
 
     def test_add_to_cart_on_the_card_orders_the_minimum(self):
         self.wholesale()
         switch_on("shop_catalogue")
-        self.assertContains(self.client.get("/"), 'name="quantity" value="10"')
+        self.assertContains(self.client.get(reverse("catalog:size_picker", args=[self.product.slug])), 'name="quantity" value="10"')
         self.assertContains(self.client.get("/"), "Minimum order: 10")
         # The message button of the card is about this very product.
         self.assertContains(self.client.get("/"), reverse("marketplace:contact", args=[self.product.slug]))
         self.assertContains(self.client.get(self.product.get_absolute_url()),
                             reverse("marketplace:contact", args=[self.product.slug]))
 
-    def test_category_and_wishlist_grids_use_the_slider_card(self):
+    def test_category_grid_uses_the_homepage_card_with_its_photos(self):
         self.add_photos(3)
-        self.assertContains(self.client.get(reverse("catalog:category", args=["women"])), 'data-count="3"')
+        page = self.client.get(reverse("catalog:category", args=["women"])).content.decode()
+        card = page.split(f'data-product="{self.product.pk}"')[1].split("</article>")[0]
+        self.assertEqual(card.count('class="loop__slide"'), 3)
+        self.assertIn('data-loop-step="1"', card)
 
 
 class PhotoManagerTests(MarketTestCase):

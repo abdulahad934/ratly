@@ -1,24 +1,20 @@
-{# The homepage product card: New Arrivals, Offers and More Products (first batch and Load more). Photo, message and wishlist buttons, name, price, size list and Add to Cart. Needs css/store.css and market.js. #}
-{% load market %}{% with options=product.card_options stock=product.stock %}<article class="pcard" data-product="{{ product.pk }}">
-  <div class="pcard__photo">
-    <a href="{{ product.get_absolute_url }}" tabindex="-1" aria-hidden="true" draggable="false">{% with photo=product.primary_image %}{% if photo %}<img src="{{ photo.image|thumb:700 }}" alt="" width="700" height="700" loading="lazy" decoding="async" draggable="false">{% else %}<span class="pcard__noimg">{% icon "image" 32 %}</span>{% endif %}{% endwith %}</a>
-    {% if not stock %}<span class="pcard__flag">Sold out</span>{% elif product.discount_percent > 0 %}<span class="pcard__flag pcard__flag--offer">Offer</span>{% endif %}
-    <div class="pcard__tools">
-      <a class="pcard__chat" href="{% url 'marketplace:contact' product.slug %}" aria-label="Message us about {{ product.name }}" title="Message us about this product">{% icon "message-circle" 20 %}</a>
-      {% include "includes/wish.html" with text="" %}
-    </div>
+{# The homepage product card: New Arrivals, Offers and More Products (first batch and Load more). The product's own photos move only when the shopper asks: the arrows (shown with two or more photos) or a swipe, and only on this card (market.js). savings badge upper left ("Save ৳355": regular minus sale price, only while a discount saves something), wishlist upper right, Message lower right; name, rating, price, Add to Cart and Buy Now below. The price: the price paid now, and, while a sale is running, the saving below it ("50% Off", worked out from the regular and the sale price). Used on the homepage and on the category, search and Offers pages. Both buttons open the size picker (shop.js); without JavaScript they lead to the product page. Needs css/store.css. #}
+{% load market %}{% with stock=product.stock photos=product.gallery|length %}<article class="pcard" data-product="{{ product.pk }}">
+  <div class="pcard__photo" data-loop="manual">
+    <div class="loop" data-loop-track tabindex="-1" aria-hidden="true">{% for photo in product.gallery %}<a class="loop__slide" href="{{ product.get_absolute_url }}" tabindex="-1" draggable="false"><img {% if forloop.first %}src{% else %}data-src{% endif %}="{{ photo.image|thumb:700 }}" alt="" width="700" height="700"{% if forloop.first %} loading="lazy"{% endif %} decoding="async" draggable="false"></a>{% empty %}<a class="loop__slide pcard__noimg" href="{{ product.get_absolute_url }}" tabindex="-1">{% icon "image" 32 %}</a>{% endfor %}</div>
+    {% with save=product.saving %}{% if not stock %}<span class="pcard__flag">Sold out</span>{% elif save > 0 %}<span class="pcard__flag pcard__flag--offer pcard__flag--save">Save {{ save|bdt }}</span>{% endif %}{% endwith %}
+    {% if photos > 1 %}<button type="button" class="pcard__step pcard__step--prev" data-loop-step="-1" aria-label="Previous photo: {{ product.name }}" hidden>{% icon "chevron-left" 18 %}</button><button type="button" class="pcard__step pcard__step--next" data-loop-step="1" aria-label="Next photo: {{ product.name }}" hidden>{% icon "chevron-right" 18 %}</button>{% endif %}
+    <div class="pcard__tools">{% include "includes/wish.html" with text="" %}</div>
+    <a class="pcard__chat" href="{% url 'marketplace:contact' product.slug %}" aria-label="Message us about {{ product.name }}" title="Message us about this product">{% icon "message-circle" 20 %}</a>
   </div>
   <div class="pcard__body">
     <h3 class="pcard__name"><a href="{{ product.get_absolute_url }}">{{ product.name }}</a></h3>
-    <p class="pcard__price">{% with r=product.price_range %}{% if r.0 != r.1 %}{{ r.0|bdt }}-{{ r.1|bdt }}{% else %}{{ product.current_price|bdt }}{% if product.discount_price %} <del><span class="sr-only">was </span>{{ product.price|bdt }}</del>{% endif %}{% endif %}{% endwith %}</p>
+    {% include "includes/_rating.html" %}
+    {% with r=product.price_range off=product.discount_percent %}<p class="pcard__price{% if off > 0 %} is-sale{% endif %}"><b class="pcard__now">{% if r.0 != r.1 %}{{ r.0|bdt }}-{{ r.1|bdt }}{% else %}{{ product.current_price|bdt }}{% endif %}</b>{% if off > 0 %}<span class="pcard__off"><span class="sr-only">Regular price {{ product.price|bdt }}, </span>{{ off }}% Off</span>{% endif %}</p>{% endwith %}
     {% if product.moq > 1 %}<p class="pcard__note">Minimum order: {{ product|units }}</p>{% endif %}
-    <form class="pcard__buy" method="post" action="{% url 'cart:add' %}" data-cart="add" data-card-buy>{% csrf_token %}<input type="hidden" name="quantity" value="{{ product.moq }}">
-      <select name="variant" required aria-label="{% if product.needs_size %}Choose EU size{% else %}Choose option{% endif %}: {{ product.name }}"{% if not stock %} disabled{% endif %}>
-        {% if product.needs_size or options|length != 1 %}<option value="">{% if product.needs_size %}Choose Size{% else %}Choose Option{% endif %}</option>{% endif %}
-        {% for o in options %}<option value="{{ o.pk }}"{% if not o.ok %} disabled{% endif %}>{{ o.label }}{% if not o.stock %} (sold out){% elif not o.ok %} (only {{ o.stock }} left){% endif %}</option>{% endfor %}
-      </select>
-      <button type="submit"{% if not stock %} disabled{% endif %}>{% if stock %}Add to Cart{% else %}Sold Out{% endif %}<span class="sr-only">: {{ product.name }}</span></button>
-      <p class="buy-error" data-buy-error role="alert"></p>
+    <form class="pcard__buy" action="{{ product.get_absolute_url }}" data-pick="{% url 'catalog:size_picker' product.slug %}">
+      <button{% if not stock %} disabled{% endif %}>Add to Cart<span class="sr-only">: {{ product.name }}</span></button>
+      <button class="is-buy" data-do="buy"{% if not stock %} disabled{% endif %}>Buy Now<span class="sr-only">: {{ product.name }}</span></button>
     </form>
   </div>
 </article>{% endwith %}

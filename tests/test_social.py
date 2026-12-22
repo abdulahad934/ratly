@@ -5,6 +5,7 @@ Run with: python manage.py test tests.test_social"""
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -23,6 +24,9 @@ def reply(status=200, data=None):
 
 @override_settings(**KEYS)
 class FacebookFlowTests(TestCase):
+    def setUp(self):
+        cache.clear()  # the sign-in limits count across tests
+
     def run_flow(self, profile, mode="customer", client=None, token_status=200, next_url=""):
         client = client or self.client
         start = client.post(reverse("accounts:social_start", args=["facebook"]), {"mode": mode, "next": next_url})

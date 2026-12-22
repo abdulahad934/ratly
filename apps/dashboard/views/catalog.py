@@ -6,7 +6,7 @@ from itertools import product as combinations
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Max, Prefetch, Q, Sum
+from django.db.models import Count, Max, Prefetch, Q, Sum
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils.text import slugify
@@ -19,7 +19,7 @@ from apps.stock import services as stock
 from ..access import staff
 from ..audit import audit, diff, snapshot
 from ..barcode import code128_svg
-from ..common import page
+from ..common import page, tabs_for
 from ..exports import respond
 from ..filters import get, paginate, product_filter, sorted_by
 from ..forms import Certificates, ProductForm, Shipping, Specs, Tiers, Variants
@@ -29,7 +29,7 @@ AUDITED = ["name", "sku", "barcode", "category", "price", "discount_price", "cos
            "is_featured", "is_new_arrival", "is_bestseller", "slider_order", "seo_title", "seo_description", "moq",
            "unit", "dropshipping", "buyer_protection", "sample_price", "sample_max_quantity", "ships_from",
            "ships_from_city", "dispatch_days", "video", "brand", "style", "upper_material", "lining", "sole_material",
-           "closure", "made_in", "size_chart"]
+           "closure", "cut", "made_in", "size_chart"]
 # Tables edited on the product form. Each is saved only when the form sent it (older forms and scripts keep them).
 TABLES = [("specs", Specs, "specifications"), ("certs", Certificates, "certifications"),
           ("shipping", Shipping, "shipping options")]
@@ -54,7 +54,10 @@ def products(request):
             messages.info(request, "The file is large, so it is being prepared. It will appear under Downloads.")
             return redirect("dashboard:downloads")
         return response
+    per_status = dict(Product.objects.order_by().values_list("status").annotate(n=Count("pk")))
     return page(request, "dashboard/products.html", "products", "Products", {
+        "tabs": tabs_for(request.GET, "status", [("", "All", sum(per_status.values())), *(
+            (v, label, per_status.get(v, 0)) for v, label in Product.Status.choices)]),
         "page": paginate(found, request.GET), "sort": sort, "statuses": Product.Status.choices,
         "categories": category_choices(), "params": request.GET,
         "show_costs": request.user.has_perm("dashboard.view_finance"),
@@ -67,14 +70,19 @@ def needs_review(request):
     from apps.catalog.review import KINDS, issues, to_review
     costs = request.user.has_perm("dashboard.view_finance")
     kind = get(request.GET, "kind")
-    rows = []
+    rows, counts, total = [], {}, 0
     for product in to_review():
-        found = [text for key, text in issues(product, costs) if not kind or key == kind]
+        every = list(issues(product, costs))
+        total += bool(every)
+        for key in {key for key, _ in every}:
+            counts[key] = counts.get(key, 0) + 1
+        found = [text for key, text in every if not kind or key == kind]
         if found:
             rows.append((product, found))
     return page(request, "dashboard/needs_review.html", "needs_review", "Needs review", {
         "page": paginate(rows, request.GET), "kind": kind, "total": len(rows),
-        "kinds": [k for k in KINDS if costs or k[0] != "cost"]},
+        "tabs": tabs_for(request.GET, "kind", [("", "All", total), *(
+            (key, label, counts.get(key, 0)) for key, label in KINDS if costs or key != "cost")])},
         [("Products", reverse("dashboard:products")), ("Needs review", None)])
 
 
@@ -108,6 +116,16 @@ def sync_variants(product, sizes, colors, initial, user):
         variant = ProductVariant.objects.create(product=product, size=size, color=color)
         if initial:
             stock.adjust(variant, initial, stock.R.OPENING, user=user, note="New option")
+
+
+def stock_matrix(inventories):
+    """Stock as a table of sizes by colours: {"colors": [...], "rows": [(size, [stock record or None])]}."""
+    by_pair = {(i.variant.size, i.variant.color): i for i in inventories}
+    sizes = sorted({s for s, _ in by_pair}, key=lambda s: (s.order, s.name) if s else (-1, ""))
+    colors = sorted({c for _, c in by_pair}, key=lambda c: c.name if c else "")
+    if not by_pair or (sizes == [None] and colors == [None]):
+        return None
+    return {"colors": colors, "rows": [(size, [by_pair.get((size, color)) for color in colors]) for size in sizes]}
 
 
 def product_edit(request, pk=None):
@@ -178,8 +196,10 @@ def product_edit(request, pk=None):
     inventories = Inventory.objects.filter(variant__product=product).select_related(
         "variant__size", "variant__color", "variant__product") if product else []
     title = product.name if product else "Add product"
-    return page(request, "dashboard/product_form.html", "products", title, {
+    return page(request, "dashboard/product_form.html", "products" if product else "product_new", title, {
+        "matrix": stock_matrix(inventories) if product and not product.uses_options else None,
         "form": form, "tiers": tiers, "product": product, "inventories": inventories, "show_costs": show_costs,
+        "tables_wrong": request.method == "POST",
         "specs": tables["specs"][0], "certs": tables["certs"][0], "shipping": tables["shipping"][0],
         "uses_options": product.uses_options if product else False,
         "barcode": code128_svg(product.barcode or product.sku, height=44) if product else ""},
@@ -231,7 +251,7 @@ def product_variants(request, pk):
             messages.success(request, "Options saved." if changed else "Nothing was changed.")
             return redirect("dashboard:product_variants", pk)
     return page(request, "dashboard/product_variants.html", "products", f"Options of {product.name}", {
-        "product": product, "formset": formset, "can_stock": can_stock},
+        "product": product, "formset": formset, "can_stock": can_stock, "product_tab": "variants"},
         [("Products", reverse("dashboard:products")), (product.name, reverse("dashboard:product", args=[pk])),
          ("Options", None)])
 

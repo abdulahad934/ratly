@@ -1,0 +1,14 @@
+{% load market %}{# The size picker of the product cards (js/shop.js opens it). "buying" is True after Buy Now. #}
+<div class="picker__head">{% with image=product.primary_image %}{% if image %}<img src="{{ image.image|thumb:200 }}" alt="" width="64" height="64">{% endif %}{% endwith %}
+  <div><h2 id="picker-title">{{ product.name }}</h2><p class="picker__price"><span data-unit-price>{{ product.current_price|bdt }}</span>{% if product.discount_price %} <del><span class="sr-only">was </span>{{ product.price|bdt }}</del>{% endif %}</p></div>
+</div>
+{% if variants %}<form class="buy picker__form" method="post" action="{% url 'cart:add' %}" data-cart="add" data-buy data-picker data-max="{{ product.max_quantity }}" data-moq="{{ product.moq }}" data-variants="{{ variants_json }}" data-tiers="{{ tiers_json }}" data-unit="{{ product|unit_name }}" novalidate>
+  {% csrf_token %}<input type="hidden" name="variant" value="{% if variant %}{{ variant.pk }}{% endif %}"><input type="hidden" name="quantity" value="{{ product.moq }}">
+  {% include "includes/option_pickers.html" %}
+  {% if option_groups and sold_out %}<p class="picker__note picker__note--out">Crossed-out choices are sold out.</p>{% endif %}
+  {% if product.moq > 1 %}<p class="picker__note">Minimum order: {{ product|units }}</p>{% endif %}
+  <p class="stock-note" data-stock-note role="status"></p>
+  <p class="buy-error" data-buy-error role="alert"></p>
+  <button class="picker__go"{% if buying %} name="buy_now" value="1"{% endif %}{% if not in_stock %} disabled{% endif %}>{% if not in_stock %}Sold Out{% elif buying %}Buy Now{% else %}Add to Cart{% endif %}</button>
+</form>{% else %}<p class="picker__note">This product has no EU 37 to 44.</p>{% endif %}
+<p class="picker__more"><a class="link" href="{{ product.get_absolute_url }}">View product</a></p>

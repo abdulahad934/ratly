@@ -2,7 +2,7 @@ from django.urls import path
 
 from . import crud
 from .views import (admin, auth, catalog, control, customers, finance, home, marketing, messages, orders, photos,
-                    rails, stock)
+                    rails, requests, sliders, stock)
 
 app_name = "dashboard"
 urlpatterns = [
@@ -16,6 +16,14 @@ urlpatterns = [
     path("seo/", control.seo, name="seo"),
     path("system-health/", control.health, name="health"),
     path("homepage/", control.homepage, name="homepage"),
+    path("sliders/", sliders.sliders, name="sliders"),
+    path("sliders/popup/", sliders.slider_popup, name="slider_popup"),
+    path("sliders/popup/<int:pk>/", sliders.slider_popup_sale, name="slider_popup_sale"),
+    path("sliders/popup/<int:pk>/move/", sliders.slider_popup_move, name="slider_popup_move"),
+    path("sliders/collections/", sliders.showcases, name="showcases"),
+    path("sliders/collections/<int:pk>/", sliders.showcase, name="showcase"),
+    path("sliders/collections/<int:pk>/action/", sliders.showcase_action, name="showcase_action"),
+    path("sliders/rows/<slug:key>/", sliders.product_row, name="product_row"),
     path("rails/", rails.rails, name="rails"),
     path("rails/new/", rails.rail_edit, name="rail_new"),
     path("rails/<int:pk>/", rails.rail_edit, name="rail_edit"),
@@ -41,6 +49,10 @@ urlpatterns = [
     path("customers/", customers.customers, name="customers"),
     path("customers/<int:pk>/", customers.customer_detail, name="customer"),
     path("customers/<int:pk>/action/", customers.customer_action, name="customer_action"),
+    path("quotations/", requests.quotations, name="quotations"),
+    path("quotations/<int:pk>/", requests.quotation, name="quotation"),
+    path("samples/", requests.samples, name="samples"),
+    path("samples/<int:pk>/", requests.sample, name="sample"),
     path("abandoned-carts/", customers.abandoned, name="abandoned"),
     path("abandoned-carts/<int:pk>/remind/", customers.abandoned_remind, name="abandoned_remind"),
     # Catalogue
@@ -85,9 +97,11 @@ urlpatterns = [
     path("sales/new/", marketing.promotion, name="promotion_new"),
     path("sales/<int:pk>/", marketing.promotion, name="promotion"),
     path("sales/<int:pk>/stop/", marketing.promotion_stop, name="promotion_stop"),
+    path("sales/<int:pk>/popup/", marketing.promotion_popup, name="promotion_popup"),
     path("campaigns/", marketing.campaigns, name="campaigns"),
     path("campaigns/new/", marketing.campaign, name="campaign_new"),
     path("campaigns/<int:pk>/", marketing.campaign, name="campaign"),
+    path("email-sms/", marketing.email_sms, name="email_sms"),
     # Reports, settings and administration
     path("reports/", admin.report_index, name="reports"),
     path("reports/export.csv", admin.report_csv, name="report_csv"),
@@ -104,5 +118,7 @@ urlpatterns = [
     path("manage/<slug:section>/", crud.index, name="crud"),
     path("manage/<slug:section>/new/", crud.edit, name="crud_new"),
     path("manage/<slug:section>/<int:pk>/", crud.edit, name="crud_edit"),
+    path("manage/<slug:section>/<int:pk>/switch/", crud.flip, name="crud_switch"),
+    path("manage/<slug:section>/<int:pk>/move/", crud.move, name="crud_move"),
     path("manage/<slug:section>/<int:pk>/delete/", crud.delete, name="crud_delete"),
 ]

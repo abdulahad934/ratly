@@ -1,0 +1,11 @@
+{% extends "dashboard/base.html" %}{% load dash store %}
+{% block content %}
+<p class="intro">Tick up to {{ limit }} products of <b>{{ promo.name }}</b> and number them 1, 2, 3… for their order in the popup. With none ticked, the popup shows the sale's newest product on offer. The price and the saving come from this sale.</p>
+{% if error %}<div class="alert alert--error" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+<section class="card card--form"><label class="check"><input type="checkbox" name="in_popup"{% if in_popup %} checked{% endif %}> <span>Show this sale in the homepage offer popup</span></label></section>
+<section class="card card--table"><div class="card__head"><h2>Products</h2></div>
+{% include "dashboard/_pick_table.html" with caption="Products of the sale" status_col="Popup" empty="This sale has no product that can be shown." can_save=True %}
+</section>
+<div class="savebar savebar--sticky"><button class="btn">Save popup</button><a class="btn btn--outline" href="{% url 'dashboard:slider_popup' %}">Cancel</a></div>
+</form>{% endblock %}

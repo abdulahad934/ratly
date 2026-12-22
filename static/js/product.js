@@ -45,7 +45,7 @@
       const go = e.target.closest("[data-go]"), move = e.target.closest("[data-move]");
       if (go) show(Number(go.dataset.go));
       else if (move) show(index + Number(move.dataset.move));
-      else if (e.target.closest("[data-fullscreen]") || (e.target.matches("[data-zoom-img]") && fine.matches)) openFull(index);
+      else if (e.target.closest("[data-fullscreen]") || e.target.matches("[data-zoom-img]")) openFull(index);  // the photo, or the zoom icon
     });
     track.addEventListener("keydown", (e) => {
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); show(index + (e.key === "ArrowLeft" ? -1 : 1)); }
@@ -71,13 +71,13 @@
       if (img) img.classList.remove("is-zoomed");
     });
 
-    /* ---------- Full-screen gallery ---------- */
+    /* ---------- Photo preview: a centred box over a dim backdrop (X, Escape or a tap outside closes it) ---------- */
     const dialog = $("[data-full-dialog]");
     const fullTrack = dialog && $("[data-full-track]", dialog);
     const fullSlides = dialog ? $$(".pdp-full__slide", dialog) : [];
     // Full-screen slides follow the photos only (the video stays in the page gallery).
     const photoIndex = (i) => slides.slice(0, i + 1).filter((s) => !s.hasAttribute("data-video")).length - 1;
-    let fullIndex = 0;
+    let fullIndex = 0, back = null;  // back: where the page was, so closing returns the shopper there
     const fullShow = (i, smooth = true) => {
       if (!fullSlides.length) return;
       fullIndex = (i + fullSlides.length) % fullSlides.length;
@@ -91,16 +91,17 @@
       return img;
     };
     function openFull(i) {
-      if (!dialog) return;
+      if (!dialog || dialog.open) return;
+      back = { x: scrollX, y: scrollY };
       dialog.showModal();
       fullShow(Math.max(0, photoIndex(i)), false);
-      fullTrack.focus();
+      fullTrack.focus({ preventScroll: true });
     }
     if (dialog) {
       dialog.addEventListener("click", (e) => {
         const move = e.target.closest("[data-full-move]");
         if (move) fullShow(fullIndex + Number(move.dataset.fullMove));
-        else if (e.target.closest("[data-close]")) dialog.close();
+        else if (e.target.closest("[data-close]") || e.target === dialog) dialog.close();  // X, or a tap on the backdrop
       });
       dialog.addEventListener("keydown", (e) => {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); fullShow(fullIndex + (e.key === "ArrowLeft" ? -1 : 1)); }
@@ -123,9 +124,18 @@
         });
       }, { passive: true });
       // Closing returns to the same photo in the page gallery.
+      // Closing returns to the same photo in the page gallery, at the same place on the page; the chosen size,
+      // colour and quantity are untouched (the preview never changes the form).
       dialog.addEventListener("close", () => {
         const at = slides.findIndex((s) => s.dataset.full && s.dataset.full === $("img", fullSlides[fullIndex]).dataset.src);
         if (at >= 0) show(at, false);
+        if (back) {
+          const { x, y } = back;
+          back = null;
+          const restore = () => window.scrollTo({ left: x, top: y, behavior: "instant" });
+          restore();
+          requestAnimationFrame(restore);  // after the browser has moved focus back to the page
+        }
       });
     }
     mark();
@@ -146,4 +156,52 @@
   // shop.js may have priced the form before this file loaded: ask once more.
   const form = $(".pdp-form");
   if (form) form.dispatchEvent(new Event("change"));
+})();
+
+/* Product details as tabs: Specifications, Size Guide, Description, Reviews. Without this, every section shows in turn
+   and the tab links jump to it. A link to #reviews or #size-guide anywhere on the page opens that tab. */
+(() => {
+  const box = document.querySelector("[data-pdp-tabs]");
+  if (!box) return;
+  const tabs = [...box.querySelectorAll("[data-pdp-tab]")];
+  const panels = Object.fromEntries([...box.querySelectorAll("[data-pdp-panel]")].map((p) => [p.dataset.pdpPanel, p]));
+  box.classList.add("is-tabbed");
+  tabs.forEach((t) => { t.id = `tab-${t.dataset.pdpTab}`; panels[t.dataset.pdpTab]?.setAttribute("aria-labelledby", t.id); });
+  function select(name, focus = false) {
+    if (!panels[name]) return false;
+    tabs.forEach((t) => {
+      const on = t.dataset.pdpTab === name;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+      if (on && focus) t.focus();
+    });
+    Object.entries(panels).forEach(([key, panel]) => { panel.hidden = key !== name; });
+    return true;
+  }
+  select(panels[location.hash.slice(1)] ? location.hash.slice(1) : tabs[0].dataset.pdpTab);
+  box.addEventListener("click", (e) => {
+    const tab = e.target.closest("[data-pdp-tab]");
+    if (!tab) return;
+    e.preventDefault();
+    select(tab.dataset.pdpTab);
+    history.replaceState(null, "", `#${tab.dataset.pdpTab}`);
+  });
+  box.addEventListener("keydown", (e) => {  // arrow keys between tabs
+    const tab = e.target.closest("[data-pdp-tab]"), at = tabs.indexOf(tab);
+    if (at < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[e.key];
+    select(tabs[(next + tabs.length) % tabs.length].dataset.pdpTab, true);
+  });
+  // Links elsewhere on the page (the rating, Size guide in the size choice) open their tab and scroll to it.
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest('a[href^="#"]');
+    if (!link || box.contains(link)) return;
+    const name = link.getAttribute("href").slice(1);
+    if (!select(name)) return;
+    e.preventDefault();
+    history.replaceState(null, "", `#${name}`);
+    box.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
+  addEventListener("hashchange", () => select(location.hash.slice(1)));
 })();

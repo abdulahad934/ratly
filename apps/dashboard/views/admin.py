@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -19,7 +19,7 @@ from .. import reports
 from ..access import staff, superuser
 from ..audit import audit, diff, snapshot
 from ..backup import backup_files
-from ..common import badge, dates, link, page, records, search, select
+from ..common import badge, dates, link, page, records, search, select, tab
 from ..exports import respond
 from ..filters import date_range, get
 from ..jobs import enqueue
@@ -53,6 +53,14 @@ def report_index(request):
         context["summary"] = reports.summary(result["start"], result["end"])
         context["top"] = reports.top_products(result["start"], result["end"])
         context["methods"] = reports.by_method(result["start"], result["end"])
+    if name == "traffic":
+        from apps.marketing.models import DailyVisit
+        from .. import charts
+        context["sources"] = DailyVisit.Source.choices
+        context["source_name"] = DailyVisit.Source(result["source"]).label
+        for key, label in (("visitors", "Unique visitors per day"), ("views", "Page views per day")):
+            context[f"{key}_chart"] = charts.bar_chart([{"day": r["day"], "value": r[key] or 0} for r in result["days"]],
+                                                        title=label)
     return page(request, "dashboard/reports.html", "reports", "Reports", context, [("Reports", None)])
 
 
@@ -141,22 +149,35 @@ class StaffForm(forms.Form):
                                        for name in Group.objects.order_by("name").values_list("name", flat=True)]
 
 
+def people_tabs(current):
+    return [tab("Staff", reverse("dashboard:staff"), current == "staff", User.objects.filter(is_staff=True).count()),
+            tab("Roles and permissions", reverse("dashboard:roles"), current == "roles", Group.objects.count())]
+
+
+def log_tabs(user, current):
+    """Notifications, the activity log and sign-ins, as far as this person may open them."""
+    out = [tab("Needs attention", reverse("dashboard:notifications_page"), current == "notes")]
+    if user.has_perm("dashboard.view_auditlog"):
+        out.append(tab("Activity log", reverse("dashboard:audit"), current == "audit"))
+    if user.is_superuser:
+        out.append(tab("Sign-ins", reverse("dashboard:logins"), current == "logins"))
+    return out
+
+
 @superuser
 def staff_list(request):
     found = User.objects.filter(is_staff=True).select_related("admin_google").prefetch_related("groups").order_by(
         "-is_superuser", "email")
     return records(
-        request, active="staff", title="Staff and roles", queryset=found,
+        request, active="staff", title="Staff", queryset=found, tabs=people_tabs("staff"),
         columns=[("Staff member", None, ""), ("Name", None, ""), ("Role", None, ""), ("Two-step sign-in", None, ""),
                  ("Google sign-in", None, ""), ("Last sign-in", None, ""), ("Status", None, "")],
-        row=lambda u: [link(u.email, reverse("dashboard:staff_edit", args=[u.pk])), u.get_full_name() or "-",
+        row=lambda u: [link(u.email, reverse("dashboard:staff_edit", args=[u.pk]), panel=True), u.get_full_name() or "-",
                        SUPER_ADMIN if u.is_superuser else ", ".join(g.name for g in u.groups.all()) or "No role",
                        "On" if hasattr(u, "two_factor") and u.two_factor.confirmed else "Off",
                        "Approved" if hasattr(u, "admin_google") else "Off", u.last_login or "Never",
                        badge("active" if u.is_active else "blocked", "Active" if u.is_active else "Blocked")],
-        actions=[{"label": "Add staff member", "url": reverse("dashboard:staff_new"), "icon": "plus"},
-                 {"label": "Roles and permissions", "url": reverse("dashboard:roles"), "icon": "shield-check",
-                  "style": "outline"}],
+        actions=[{"label": "Add staff member", "url": reverse("dashboard:staff_new"), "icon": "plus", "panel": True}],
         intro="Each person signs in with their own email and password and sees only what their role allows. "
               "Customers who later become staff keep their account.")
 
@@ -216,6 +237,9 @@ def staff_edit(request, pk=None):
             return redirect("dashboard:staff")
     return page(request, "dashboard/form.html", "staff", member.email if member else "Add staff member", {
         "form": form, "submit": "Save", "cancel": reverse("dashboard:staff"),
+        "remove": {"url": reverse("dashboard:staff_remove", args=[member.pk]), "label": "Remove staff access",
+                   "confirm": f"Remove staff access from {member.email}? Their customer account remains."}
+        if member and member.pk != request.user.pk else None,
         "intro": "" if member else "A new person gets a one-time password to give them in person. They change it "
                                    "after signing in. If the email already has a customer account, it becomes staff "
                                    "and keeps its password."},
@@ -243,11 +267,21 @@ def _pk(value):
     return int(value) if str(value or "").isdecimal() else 0
 
 
+AREAS = [  # app, heading, what it covers
+    ("orders", "Orders", "Orders, refunds and coupons"), ("catalog", "Products", "Products, categories, sizes, stock figures and reviews"),
+    ("stock", "Inventory", "Stock changes, warehouses, suppliers and purchase orders"),
+    ("marketplace", "Messages and requests", "Conversations, quotation requests and sample requests"),
+    ("couriers", "Shipping", "Shipments and courier payments"), ("payments", "Payments", "Online payments"),
+    ("finance", "Expenses", "Running costs"), ("marketing", "Marketing", "Campaigns and sales"),
+    ("accounts", "Customers", "Customer accounts, groups and notes"),
+    ("core", "Website content", "Banners, pages, gallery, contact messages and subscribers"),
+    ("cart", "Bags", "Abandoned carts and wishlists"), ("dashboard", "Reports and settings", "Reports, exports, settings and the activity log")]
+
+
 @superuser
 def roles(request):
     groups = list(Group.objects.order_by("name").prefetch_related("permissions"))
-    apps = ["orders", "catalog", "stock", "couriers", "payments", "finance", "marketing", "accounts", "core", "cart",
-            "dashboard"]
+    apps = [app for app, _, _ in AREAS]
     perms = list(Permission.objects.filter(content_type__app_label__in=apps).select_related("content_type").order_by(
         "content_type__app_label", "content_type__model", "codename"))
     if request.method == "POST" and request.POST.get("action") == "create":
@@ -278,7 +312,9 @@ def roles(request):
             return redirect("dashboard:roles")
         chosen = {int(p) for p in request.POST.getlist("perms") if p.isdecimal()}
         before = set(group.permissions.values_list("codename", flat=True))
-        group.permissions.set([p for p in perms if p.pk in chosen])
+        listed = {p.pk for p in perms}  # permissions this page does not show stay as they are
+        group.permissions.set([p for p in perms if p.pk in chosen] + [
+            p for p in group.permissions.all() if p.pk not in listed])
         after = set(group.permissions.values_list("codename", flat=True))
         audit(request, "role_change", f"Changed permissions of role {group.name}", group,
               {"added": ("", ", ".join(sorted(after - before))), "removed": ("", ", ".join(sorted(before - after)))})
@@ -286,12 +322,15 @@ def roles(request):
         return redirect(reverse("dashboard:roles") + f"?role={group.pk}")
     current = next((g for g in groups if str(g.pk) == get(request.GET, "role")), groups[0] if groups else None)
     has = set(current.permissions.values_list("pk", flat=True)) if current else set()
-    by_area = {}
-    for p in perms:
-        by_area.setdefault(p.content_type.app_label.capitalize(), []).append((p, p.pk in has))
-    return page(request, "dashboard/roles.html", "staff", "Roles and permissions", {
-        "groups": groups, "current": current, "areas": by_area, "descriptions": DESCRIPTIONS,
-        "custom": bool(current) and current.name not in ROLES,
+    areas = [{"name": label, "text": text, "perms": found, "on": sum(1 for _, ticked in found if ticked)}
+             for app, label, text in AREAS
+             if (found := [(p, p.pk in has) for p in perms if p.content_type.app_label == app])]
+    sizes = dict(User.objects.filter(is_staff=True).values_list("groups").annotate(n=Count("pk")))
+    for g in groups:
+        g.members = User.objects.filter(is_superuser=True).count() if g.name == SUPER_ADMIN else sizes.get(g.pk, 0)
+    return page(request, "dashboard/roles.html", "roles", "Roles and permissions", {
+        "groups": groups, "current": current, "areas": areas, "descriptions": DESCRIPTIONS,
+        "tabs": people_tabs("roles"), "custom": bool(current) and current.name not in ROLES,
         "members": User.objects.filter(groups=current, is_staff=True).count() if current else 0},
         [("Staff", reverse("dashboard:staff")), ("Roles", None)])
 
@@ -308,7 +347,7 @@ def audit_log(request):
         found = found.filter(action=action)
     actions = AuditLog.objects.order_by().values_list("action", flat=True).distinct()
     return records(
-        request, active="audit", title="Audit log", queryset=found,
+        request, active="audit", title="Activity log", queryset=found, tabs=log_tabs(request.user, "audit"),
         columns=[("When", None, ""), ("Who", None, ""), ("What", None, ""), ("Details", None, ""), ("IP", None, "")],
         row=lambda a: [a.created_at, a.user_label, a.summary,
                        {"changes": a.changes} if a.changes else "-", a.ip or "-"],
@@ -329,7 +368,7 @@ def logins(request):
         found = found.filter(Q(email__icontains=term) | Q(ip=term) if "." in term or ":" in term else
                              Q(email__icontains=term))
     return records(
-        request, active="logins", title="Sign-in activity", queryset=found,
+        request, active="logins", title="Sign-in activity", queryset=found, tabs=log_tabs(request.user, "logins"),
         columns=[("When", None, ""), ("Email", None, ""), ("Result", None, ""), ("IP address", None, ""),
                  ("Device", None, "")],
         row=lambda e: [e.created_at, e.email, badge("delivered" if e.success else "cancelled",
