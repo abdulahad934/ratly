@@ -180,11 +180,24 @@ def newsletter(request):
 
 
 def robots(request):
-    if settings.PREVIEW_MODE:  # a temporary preview website must not appear in search results
+    """The real shop: private areas closed, the sitemap on the shop's own domain. A preview website, any
+    *.onrender.com address or another host: everything closed (apps/core/seo.py)."""
+    from . import seo
+    if not seo.indexable(request):
         return HttpResponse("User-agent: *\nDisallow: /\n", content_type="text/plain")
-    lines = ["User-agent: *", "Disallow: /admin/", "Disallow: /dashboard/", "Disallow: /account/", "Disallow: /order/",
-             "Disallow: /cart/", "Disallow: /checkout/", f"Sitemap: {settings.SITE_URL}/sitemap.xml"]
-    return HttpResponse("\n".join(lines), content_type="text/plain")
+    lines = ["User-agent: *", *(f"Disallow: {path}" for path in seo.PRIVATE), "",
+             f"Sitemap: {settings.SITE_URL}/sitemap.xml"]
+    return HttpResponse("\n".join(lines) + "\n", content_type="text/plain")
+
+
+def sitemap(request):
+    """sitemap.xml: published products, departments with products, collections and the fixed pages, always with
+    the shop's own domain. Not served where the site must stay out of search engines."""
+    from django.contrib.sitemaps.views import sitemap as django_sitemap
+    from . import seo
+    if not seo.indexable(request):
+        raise Http404
+    return django_sitemap(request, sitemaps=seo.SITEMAPS)
 
 
 def size_guide(request):

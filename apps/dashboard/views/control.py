@@ -18,7 +18,7 @@ from django.utils import timezone
 from apps.accounts.models import CustomerProfile, User
 from apps.catalog.models import Category, Collection, Product
 from apps.core import home_sections
-from apps.core.models import Banner, GalleryImage, SiteSettings
+from apps.core.models import Banner, GalleryImage, SeoPage, SiteSettings
 from apps.core.site import clear as clear_site_cache, load_settings
 from apps.orders.models import Order
 from apps.payments.gateways import payment_methods
@@ -86,15 +86,15 @@ def seo(request):
     missing = live.filter(Q(seo_title="") | Q(seo_description="")).only("pk", "name", "seo_title", "seo_description")
     s = load_settings()
     categories = Category.objects.filter(is_active=True)
-    cat_fields = {f.name for f in Category._meta.get_fields()}
-    cats_missing = (categories.filter(Q(description="")) if "description" in cat_fields else categories.none())
+    cats_missing = categories.filter(description="", seo_description="")
     context = {
         "site": s, "preview": settings.PREVIEW_MODE,
         "products_total": live.count(), "products_missing": missing.count(),
         "products_done": live.count() - missing.count(), "missing": missing.order_by("name")[:50],
         "categories_total": categories.count(), "categories_missing": cats_missing.count(),
         "cats": cats_missing.only("pk", "name")[:30],
-        "collections_missing": Collection.objects.filter(description="").count(),
+        "collections_missing": Collection.objects.filter(description="", seo_description="").count(),
+        "seo_pages": SeoPage.objects.all(),
         "images_without_alt": GalleryImage.objects.filter(is_active=True, alt_text="").count(),
         "site_url": settings.SITE_URL,
     }

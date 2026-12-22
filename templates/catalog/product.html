@@ -1,8 +1,9 @@
-{% extends "base.html" %}{% load market %}
+{% extends "base.html" %}{% load market store %}
 {% block title %}{{ product.seo_title|default:product.name }} | {{ BRAND.name }}{% endblock %}
 {% block og_title %}{{ product.name }}{% endblock %}
 {% block description %}{{ product.seo_description|default:product.description|truncatechars:155 }}{% endblock %}
-{% block meta %}<link rel="canonical" href="{{ SITE_URL }}{{ product.get_absolute_url }}">{% with i=product.primary_image %}{% if i %}<meta property="og:image" content="{{ SITE_URL }}{{ i.image.url }}">{% endif %}{% endwith %}{% endblock %}
+{% block og_type %}product{% endblock %}
+{% block meta %}{% product_schema product rating %}{% with i=product.primary_image %}{% if i %}<meta property="og:image" content="{{ SITE_URL }}{{ i.image.url }}">{% endif %}{% endwith %}{% endblock %}
 {% block content %}
 {# Product page (2026-12 design): photos and thumbnails on the left; name, rating, price, colour, size, quantity, Add to Cart and Buy Now, messaging and a short delivery and returns summary on the right. Specifications, Size guide, Description and Reviews follow straight after, then Related Shoes with the homepage cards. Scripts: shop.js (options, stock, total, cart) and product.js (gallery, tabs). #}
 <div class="pdp pdp--two mk-wrap">

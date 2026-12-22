@@ -79,6 +79,10 @@ class Category(SluggedModel):
     needs_size = models.BooleanField("footwear: a size is required", default=False, help_text=(
         "For main categories: every option must have a size before it can be sold."))
     description = models.CharField(max_length=250, blank=True)
+    seo_title = models.CharField("search engine title", max_length=70, blank=True,
+                                 help_text="Shown in Google and the browser tab. Empty: the name and the shop name.")
+    seo_description = models.CharField("search engine description", max_length=160, blank=True,
+                                       help_text="Shown under the title in Google. Empty: the description above.")
     image = SafeImageField(upload_to="categories", blank=True)
     menu_image = SafeImageField("second menu photo", upload_to="categories", blank=True,
                                 help_text="For main categories: an extra photo in the large menu.")
@@ -719,6 +723,10 @@ class Inventory(models.Model):
 class Collection(SluggedModel):
     name = models.CharField(max_length=80)
     description = models.CharField(max_length=250, blank=True)
+    seo_title = models.CharField("search engine title", max_length=70, blank=True,
+                                 help_text="Shown in Google and the browser tab. Empty: the name and the shop name.")
+    seo_description = models.CharField("search engine description", max_length=160, blank=True,
+                                       help_text="Shown under the title in Google. Empty: the description above.")
     image = SafeImageField(upload_to="collections", blank=True)
     products = models.ManyToManyField(Product, blank=True, related_name="collections")
     categories = models.ManyToManyField(Category, blank=True, related_name="collections", help_text=(

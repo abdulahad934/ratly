@@ -3,11 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{{ BRAND.name }}{% endblock %}</title>
-  <meta name="description" content="{% block description %}{{ BRAND.description }}{% endblock %}">
+  {# Search engines (apps/core/seo.py): a title and description staff wrote for this page come first (SEO_PAGE), then the page's own. The shop's own domain gets a canonical link; a preview, *.onrender.com or a private area gets "noindex" instead. #}
+  <title>{% if SEO_PAGE.title %}{{ SEO_PAGE.title }}{% else %}{% block title %}{{ BRAND.name }}{% endblock %}{% endif %}</title>
+  <meta name="description" content="{% if SEO_PAGE.description %}{{ SEO_PAGE.description }}{% else %}{% block description %}{{ BRAND.description }}{% endblock %}{% endif %}">
+  {% if SEO_INDEX %}{% block canonical %}<link rel="canonical" href="{{ CANONICAL_URL }}">{% endblock %}{% elif SEO_INDEX is not None %}<meta name="robots" content="noindex, nofollow">{% endif %}
   <meta name="theme-color" content="{{ COLORS.brand }}">
   <meta property="og:title" content="{% block og_title %}{{ BRAND.name }}{% endblock %}">
   <meta property="og:site_name" content="{{ BRAND.name }}">
+  {% if SEO_INDEX %}<meta property="og:url" content="{{ CANONICAL_URL }}">{% endif %}
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
   {% block meta %}{% endblock %}
   {% if BRAND.share_image_url %}<meta property="og:image" content="{{ SITE_URL }}{{ BRAND.share_image_url }}">{% endif %}
   {% if BRAND.favicon_url %}<link rel="icon" href="{{ BRAND.favicon_url }}">{% else %}<link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">{% endif %}

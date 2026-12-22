@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from apps.accounts.models import CustomerGroup
 from apps.catalog.models import Brand, Category, Collection, Color, Review, Size, SizeChart
-from apps.core.models import Banner, ContactMessage, GalleryImage, NewsletterSubscriber, Page
+from apps.core.models import Banner, ContactMessage, GalleryImage, NewsletterSubscriber, Page, SeoPage
 from apps.finance.models import Expense
 from apps.orders.models import Coupon
 from apps.stock.models import Supplier, Warehouse
@@ -111,7 +111,7 @@ SECTIONS = {
     "categories": {"model": Category, "columns": [("Name", "name"), ("Products", "total"), ("Visible", "is_active")],
                    "switch": "is_active", "count": "products", "tree": True, "size": 500,
                    "fields": ["name", "parent", "menu_label", "group", "style", "description", "image", "menu_image",
-                              "is_trending", "is_active", "needs_size", "order", "slug"],
+                              "is_trending", "is_active", "needs_size", "order", "slug", "seo_title", "seo_description"],
                    "order_by": [Coalesce("parent__order", "order"), F("parent").asc(nulls_first=True), "order", "name"],
                    "search": ["name", "parent__name"], "related": ["parent"],
                    "intro": "The shop shows a category once it has a published product, so the full list can be prepared "
@@ -156,7 +156,8 @@ SECTIONS = {
                                              "Settings > Homepage."},
     "collections": {"model": Collection, "columns": [("Name", "name"), ("Products", collection_size), ("On homepage", "is_featured")],
                     "photo": "image", "switch": "is_featured",
-                    "fields": ["name", "description", "image", "categories", "products", "is_featured", "order", "slug"],
+                    "fields": ["name", "description", "image", "categories", "products", "is_featured", "order", "slug",
+                               "seo_title", "seo_description"],
                     "widgets": {"products": forms.CheckboxSelectMultiple, "categories": forms.CheckboxSelectMultiple},
                     "search": ["name"],
                     "intro": "A collection holds every product of the categories you tick, plus the products you tick one "
@@ -203,12 +204,22 @@ SECTIONS = {
               "intro": "Write your own About, Privacy, Returns, Delivery and Terms pages. Until a page is published "
                        "here, the shop shows its built-in text. Leave a blank line between paragraphs; start a line "
                        "with ## for a heading and - for a list."},
+    "seo-pages": {"model": SeoPage, "columns": [("Page", "name"), ("Address", "path"), ("Title", "title"),
+                                                ("Description", "description"), ("Updated", "updated_at")],
+                  "side": True, "search": ["name", "path", "title"], "order_by": ["path"],
+                  "fields": ["name", "path", "title", "description"],
+                  "widgets": {"description": forms.Textarea(attrs={"rows": 3, "maxlength": 160})},
+                  "intro": "The title and description Google shows for shop pages that have no record of their own, "
+                           "such as New Arrivals, Sale or Delivery. Leave a field empty to use the automatic text. "
+                           "Products, categories and collections have their own search fields on their edit pages; "
+                           "the homepage's are in Store settings. Keep titles under 60 characters and descriptions "
+                           "under 155 so Google shows them whole."},
     "customer-groups": {"model": CustomerGroup, "columns": [("Name", "name"), ("Description", "description")],
                         "fields": ["name", "description"], "search": ["name"],
                         "intro": "Groups such as VIP or Wholesale. Add customers to them from each customer's page. "
                                  "A group named VIP counts towards the VIP segment."},
 }
-NAV_KEYS = {"customer-groups": "groups", "messages": "contact"}
+NAV_KEYS = {"customer-groups": "groups", "messages": "contact", "seo-pages": "seo"}
 
 
 def permission(section, action):

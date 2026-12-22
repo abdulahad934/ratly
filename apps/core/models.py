@@ -363,3 +363,29 @@ class ProductRowItem(models.Model):
     class Meta:
         ordering = ["order", "id"]
         constraints = [models.UniqueConstraint(fields=["row", "product"], name="one_product_per_row")]
+
+
+def validate_page_path(value):
+    if not value.startswith("/") or value.startswith("//") or "?" in value or "#" in value or not value.endswith("/"):
+        raise ValidationError("Use a page address on this site that starts and ends with /, such as /about/.")
+
+
+class SeoPage(models.Model):
+    """The search engine title and description of a fixed page of the shop (About, Delivery, New Arrivals...),
+    edited in Dashboard > SEO > Page titles. Empty fields keep the page's own text. Products, categories,
+    collections and the homepage keep their text on their own record and in Store settings."""
+    path = models.CharField("page address", max_length=120, unique=True, validators=[validate_page_path],
+                            help_text="The address of the page on this site, e.g. /about/.")
+    name = models.CharField("page", max_length=60, blank=True)
+    title = models.CharField("search engine title", max_length=70, blank=True,
+                             help_text="Shown in Google and the browser tab, up to 70 characters. Empty: automatic.")
+    description = models.CharField("search engine description", max_length=160, blank=True,
+                                   help_text="Shown under the title in Google, up to 160 characters. Empty: automatic.")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["path"]
+        verbose_name = "page title"
+
+    def __str__(self):
+        return self.name or self.path

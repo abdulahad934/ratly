@@ -247,7 +247,7 @@ def category(request, slug):
         # Women too.
         products |= Q(category__style__in=styles)
     products = Product.objects.visible().filter(products)
-    return listing(request, products, cat.name, cat.description, cat)
+    return listing(request, products, cat.name, cat.description, cat, seo=cat)
 
 
 def new_arrivals(request):
@@ -284,7 +284,7 @@ def dropshipping(request):
 
 def collection(request, slug):
     col = get_object_or_404(Collection, slug=slug)
-    return listing(request, col.visible_products(), col.name, col.description)
+    return listing(request, col.visible_products(), col.name, col.description, seo=col)
 
 
 DEPARTMENT_WORDS = {"men": "men", "mens": "men", "man": "men", "women": "women", "womens": "women", "woman": "women",

@@ -96,3 +96,10 @@ def simple_text(text):
         else:
             html.append("<p>" + "<br>".join(escape(line) for line in lines) + "</p>")
     return mark_safe("".join(html))
+
+
+@register.simple_tag
+def product_schema(product, rating=None):
+    """schema.org Product data for the product page: the displayed BDT price and the real stock (apps/core/seo.py)."""
+    from apps.core import seo
+    return mark_safe(seo.json_ld(seo.product_data(product, rating)))

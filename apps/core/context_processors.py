@@ -20,8 +20,12 @@ def store(request):
     if request.path.startswith("/dashboard/"):
         return common
     from apps.accounts import phone, popup
+    from . import seo
     return {
         **common,
+        "SEO_INDEX": seo.indexable(request),  # base.html: canonical link, or "noindex" where search engines must not list
+        "CANONICAL_URL": seo.canonical_url(request),
+        "SEO_PAGE": seo.page_meta(request.path),  # the title and description staff wrote for a fixed page
         "SMS_READY": phone.ready(),
         # The Log In / Sign Up popup, on every shop page except the full sign-in pages
         "AUTH_POPUP": (None if request.user.is_authenticated or request.path.startswith("/account/")

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% block title %}{{ title }}{% if current %} for {{ category.label }}{% endif %} | {{ BRAND.name }}{% endblock %}
-{% block description %}{{ intro|default:BRAND.description }}{% endblock %}
+{% block title %}{% if seo.seo_title and not current %}{{ seo.seo_title }}{% else %}{{ title }}{% if current %} for {{ category.label }}{% endif %} | {{ BRAND.name }}{% endif %}{% endblock %}
+{% block description %}{% if seo.seo_description and not current %}{{ seo.seo_description }}{% else %}{{ intro|default:BRAND.description }}{% endif %}{% endblock %}
+{% block canonical %}{% if not is_search and not request.GET %}<link rel="canonical" href="{{ CANONICAL_URL }}">{% endif %}{% endblock %}
 {% block meta %}{% if is_search or request.GET %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
 {% block content %}
 <header class="page-head"><div class="wrap">{% if current %}<nav class="crumbs" aria-label="Breadcrumb"><span><a href="{% url 'core:home' %}">Home</a></span><span><a href="{{ category.get_absolute_url }}">{{ category.label }}</a></span></nav>{% endif %}<h1>{{ title }}</h1>{% if intro %}<p>{{ intro }}</p>{% endif %}

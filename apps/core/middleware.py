@@ -44,7 +44,8 @@ class SecurityHeadersMiddleware:
 
 class PreviewModeMiddleware:
     """PREVIEW_MODE=True (a temporary demo website): no orders can be placed and no payments started, and search
-    engines are asked not to list the site. Everything else works normally."""
+    engines are asked not to list the site. Everything else works normally. Without PREVIEW_MODE, a request that
+    reached the shop on another address than its own domain (such as *.onrender.com) is also marked noindex."""
 
     BLOCKED_POST = ("/checkout/",)
     BLOCKED_ANY = ("/payments/",)
@@ -54,8 +55,12 @@ class PreviewModeMiddleware:
 
     def __call__(self, request):
         from django.conf import settings
+        from . import seo
         if not settings.PREVIEW_MODE:
-            return self.get_response(request)
+            response = self.get_response(request)
+            if not seo.indexable_host(request.META.get("HTTP_HOST", "")):  # e.g. the *.onrender.com address
+                response.headers["X-Robots-Tag"] = "noindex, nofollow"
+            return response
         path = request.path
         if path.startswith(self.BLOCKED_ANY) or (request.method == "POST" and path.startswith(self.BLOCKED_POST)):
             from django.contrib import messages
